@@ -82,6 +82,14 @@ Rolling / prerelease tags are ignored. Manual ZIP replace still works:
 - One **Public form** URL per portal
 - Site-wide defaults under **Portals → Default Settings**
 
+## Application receipts
+
+The receipt link in the submission confirmation and email is permanent unless the host revokes it. Keep it private: the saved bearer in the link authorizes access. Signing-key rotation, form edits and repeat issuance do not replace the original receipt.
+
+New receipts retain the original form labels, field order, applicant contact details, selected branches, answers (including empty optional values and unchecked consent), and upload names and sizes. Only active branches are included. File links retain Google Drive permissions; local server paths, staging tokens, nonces and configuration secrets are not receipt data. The receipt uses a print-friendly detail layout.
+
+Older receipts explicitly identify details that were not retained. They never fill missing answers from the current form. A bounded historic-source import may append retained original values without replacing canonical identity, application ID, receipt URL or bearer. `Portal_Receipt::enrich($appId, $token, $portalId, $snapshot)` accepts only a validated version-1 partial snapshot whose identity exactly matches the authorized saved receipt. An identical replay succeeds; conflicting details and attempts to replace a full snapshot fail. `Portal_Receipt_Snapshot::valid($snapshot)` validates the shared snapshot contract. The original receipt option is never modified by enrichment; appended details are bound to its exact saved basis so later revocation or replacement cannot expose stale details.
+
 ## Building the plugin
 
 Contributor path only. Strangers installing from a ZIP should follow [First hour](#first-hour-zip-install-to-a-first-test-submit).

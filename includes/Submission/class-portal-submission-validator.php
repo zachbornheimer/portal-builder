@@ -278,6 +278,10 @@ if ( ! class_exists( 'Portal_Submission_Validator' ) ) {
 				return;
 			}
 
+			if ( ! is_scalar( $selected ) ) {
+				$errors[ $id ] = sprintf( '"%s" must be a single option.', $label );
+				return;
+			}
 			$selected_s = (string) $selected;
 			$matched    = null;
 			foreach ( $options as $opt ) {

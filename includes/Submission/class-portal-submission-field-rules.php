@@ -130,20 +130,25 @@ if ( ! class_exists( 'Portal_Submission_Field_Rules' ) ) {
 					$errors[ $key ] = sprintf( '%s: "%s" is required.', $label, $key );
 					continue;
 				}
-				if ( ! self::is_blank( $raw ) ) {
-					$collected['applicant'][ $key ] = (string) $raw;
+				if ( null !== $raw && ! is_scalar( $raw ) ) {
+					$errors[ $key ] = sprintf( '%s: invalid value.', $label );
+					continue;
 				}
+				$collected['applicant'][ $key ] = null === $raw ? '' : $raw;
 			}
 
-			if ( isset( $collected['applicant']['sub_email'] )
+			if ( isset( $collected['applicant']['sub_email'] ) && ! self::is_blank( $collected['applicant']['sub_email'] )
 				&& ! self::looks_like_email( $collected['applicant']['sub_email'] ) ) {
 				$errors['sub_email'] = sprintf( '%s: email must be valid.', $label );
 			}
 
 			foreach ( self::APPLICANT_PACK_OPTIONAL as $key ) {
-				if ( isset( $values[ $key ] ) && ! self::is_blank( $values[ $key ] ) ) {
-					$collected['applicant'][ $key ] = (string) $values[ $key ];
+				$raw = isset( $values[ $key ] ) ? $values[ $key ] : '';
+				if ( ! is_scalar( $raw ) ) {
+					$errors[ $key ] = sprintf( '%s: invalid value.', $label );
+					continue;
 				}
+				$collected['applicant'][ $key ] = $raw;
 			}
 
 			if ( ! empty( $collected['applicant'] ) ) {
@@ -290,13 +295,15 @@ if ( ! class_exists( 'Portal_Submission_Field_Rules' ) ) {
 				$errors[ $id ] = sprintf( '"%s" is required.', $label );
 				return;
 			}
+			if ( null !== $raw && ! is_scalar( $raw ) ) {
+				$errors[ $id ] = sprintf( '"%s" must be a single value.', $label );
+				return;
+			}
 			if ( 'email' === $type && ! self::is_blank( $raw ) && ! self::looks_like_email( $raw ) ) {
 				$errors[ $id ] = sprintf( '"%s" must be a valid email.', $label );
 				return;
 			}
-			if ( ! self::is_blank( $raw ) ) {
-				$collected['values'][ $id ] = is_scalar( $raw ) ? (string) $raw : '';
-			}
+			$collected['values'][ $id ] = null === $raw ? '' : $raw;
 		}
 
 		/**
