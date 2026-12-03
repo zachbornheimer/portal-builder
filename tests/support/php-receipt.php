@@ -98,6 +98,14 @@ function add_option( $key, $value, $deprecated = '', $autoload = null ) {
 	if ( ! empty( $GLOBALS['dg_concurrent_receipt'] ) ) {
 		$value = $GLOBALS['dg_concurrent_receipt'];
 	}
+	if ( 0 === strpos( $key, 'dg_receipt_details_' ) && ! empty( $GLOBALS['dg_details_race'] ) ) {
+		$canonical_key = Portal_Receipt::OPTION_PREFIX . 'dg_details';
+		if ( 'revoke' === $GLOBALS['dg_details_race'] ) {
+			$GLOBALS['dg_option_store'][ $canonical_key ]['token'] = '';
+		} else {
+			$GLOBALS['dg_option_store'][ $canonical_key ]['applicantName'] = 'Different person';
+		}
+	}
 	$GLOBALS['dg_option_store'][ $key ] = $value;
 	return true;
 }
@@ -133,6 +141,51 @@ exit( 0 );
  * @return mixed
  */
 function run_receipt_op( $op, array $args ) {
+	if ( 'render-record' === $op ) {
+		$record = load_json_object( $args[0], 'saved receipt' );
+		$GLOBALS['dg_option_store'][ Portal_Receipt::OPTION_PREFIX . $record['appId'] ] = $record;
+		if ( isset( $args[1] ) && 'repeat' === $args[1] ) {
+			Portal_Receipt::store( $record['appId'], array( 'portalId' => $record['portalId'], 'applicantName' => 'Changed identity', 'snapshot' => array( 'invalid' => true ) ) );
+		}
+		Portal_Receipt::use_secret( 'fresh-process-different-key' );
+		$_GET = array( 'app' => $record['appId'], 't' => $record['token'] );
+		return array( 'record' => Portal_Receipt::load( $record['appId'], $record['token'], $record['portalId'] ),
+			'html' => Portal_Public_Render::render_receipt_view( $record['portalId'] ) );
+	}
+	if ( 'details' === $op ) {
+		$input = load_json_object( $args[0], 'details scenario' );
+		$app_id = 'dg_details';
+		store_sample_receipt( $app_id );
+		$key = Portal_Receipt::OPTION_PREFIX . $app_id;
+		$canonical = $GLOBALS['dg_option_store'][ $key ];
+		$token = Portal_Receipt::token( $app_id );
+		$url = Portal_Receipt::url( 25657, $app_id );
+		if ( isset( $input['native'] ) ) {
+			$GLOBALS['dg_option_store'][ $key ]['snapshot'] = $input['native'];
+			$canonical = $GLOBALS['dg_option_store'][ $key ];
+		}
+		$before = $GLOBALS['dg_option_store'];
+		$attempts = array();
+		foreach ( $input['attempts'] ?? array() as $attempt ) {
+			if ( ! empty( $attempt['race'] ) ) {
+				$GLOBALS['dg_details_race'] = $attempt['race'];
+			}
+			$attempts[] = Portal_Receipt::enrich( $attempt['appId'] ?? $app_id, $attempt['token'] ?? $token, $attempt['portalId'] ?? 25657, $attempt['snapshot'] );
+		}
+		if ( isset( $input['restore'] ) ) {
+			$GLOBALS['dg_option_store'] = $input['restore'];
+		}
+		if ( ! empty( $input['revoke'] ) ) {
+			$GLOBALS['dg_option_store'][ $key ]['token'] = '';
+		}
+		Portal_Receipt::use_secret( 'rotated-after-details' );
+		$_GET = array( 'app' => $app_id, 't' => $token );
+		return array( 'attempts' => $attempts, 'record' => Portal_Receipt::load( $app_id, $token, 25657 ),
+			'html' => Portal_Public_Render::render_receipt_view( $input['renderPortal'] ?? 25657 ),
+			'canonical_unchanged' => $canonical === $GLOBALS['dg_option_store'][ $key ],
+			'url_unchanged' => $url === Portal_Receipt::url( 25657, $app_id ),
+			'options' => $GLOBALS['dg_option_store'], 'writes' => $before !== $GLOBALS['dg_option_store'] );
+	}
 	if ( 'concurrent-issuance' === $op ) {
 		$app_id = 'dg_concurrent';
 		$GLOBALS['dg_concurrent_receipt'] = array( 'appId' => $app_id, 'token' => 'winning-bearer' );

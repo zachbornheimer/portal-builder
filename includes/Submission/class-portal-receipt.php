@@ -5,6 +5,7 @@
  * @package DragonGate
  */
 
+require_once __DIR__ . '/class-portal-receipt-snapshot.php';
 if ( ! class_exists( 'Portal_Receipt' ) ) {
 
 	/**
@@ -12,14 +13,15 @@ if ( ! class_exists( 'Portal_Receipt' ) ) {
 	 */
 	class Portal_Receipt {
 
-		const OPTION_PREFIX = 'dg_receipt_';
-		const QUERY_FLAG    = 'dg-receipt';
-		const QUERY_APP     = 'app';
-		const QUERY_TOKEN   = 't';
-		const FILTER_SECRET = 'dg_receipt_secret';
-		const HMAC_ALGO     = 'sha256';
-		const DATE_FORMAT   = 'M d, Y';
-		const FALLBACK_PATH = '/';
+		const OPTION_PREFIX  = 'dg_receipt_';
+		const DETAILS_PREFIX = 'dg_receipt_details_';
+		const QUERY_FLAG     = 'dg-receipt';
+		const QUERY_APP      = 'app';
+		const QUERY_TOKEN    = 't';
+		const FILTER_SECRET  = 'dg_receipt_secret';
+		const HMAC_ALGO      = 'sha256';
+		const DATE_FORMAT    = 'M d, Y';
+		const FALLBACK_PATH  = '/';
 
 		/**
 		 * In-process store when WP options are absent.
@@ -114,6 +116,9 @@ if ( ! class_exists( 'Portal_Receipt' ) ) {
 			if ( is_array( $stored ) ) {
 				return $stored;
 			}
+			if ( isset( $record['snapshot'] ) && ( ! is_array( $record['snapshot'] ) || ! Portal_Receipt_Snapshot::valid( $record['snapshot'] ) || ! self::matches_identity( $record, $record['snapshot'] ) ) ) {
+				throw new InvalidArgumentException( 'Invalid receipt snapshot identity.' );
+			}
 			$record['token'] = self::token( $app_id );
 			$record['appId'] = $app_id;
 			if ( function_exists( 'add_option' ) ) {
@@ -136,7 +141,7 @@ if ( ! class_exists( 'Portal_Receipt' ) ) {
 		 * @param string $token  HMAC from the query string.
 		 * @return array<string,mixed>|null
 		 */
-		public static function load( $app_id, $token ) {
+		public static function load( $app_id, $token, $portal_id = null ) {
 			$app_id = (string) $app_id;
 			$token  = (string) $token;
 			$record = self::fetch( $app_id );
@@ -147,7 +152,61 @@ if ( ! class_exists( 'Portal_Receipt' ) ) {
 				|| ! is_string( $record['token'] ) || '' === $record['token'] ) {
 				return null;
 			}
-			return hash_equals( $record['token'], $token ) ? $record : null;
+			if ( isset( $record['applicationId'] ) && $record['applicationId'] !== $app_id ) {
+				return null;
+			}
+			if ( ! hash_equals( $record['token'], $token ) || ( null !== $portal_id && ( ! isset( $record['portalId'] ) || (string) $record['portalId'] !== (string) $portal_id ) ) ) {
+				return null;
+			}
+			$details = self::fetch_details( $app_id );
+			if ( ! isset( $record['snapshot'] ) && is_array( $details ) && ( $details['basis'] ?? '' ) === self::basis( $record )
+				&& isset( $details['snapshot'] ) && is_array( $details['snapshot'] ) && Portal_Receipt_Snapshot::valid( $details['snapshot'] )
+				&& self::matches_identity( $record, $details['snapshot'] ) ) {
+				$record['snapshot'] = $details['snapshot'];
+			}
+			return $record;
+		}
+
+		/** Append original-source details without mutating the canonical receipt or bearer. */
+		public static function enrich( $app_id, $token, $portal_id, array $snapshot ) {
+			if ( ! is_scalar( $portal_id ) || '' === (string) $portal_id ) {
+				return false;
+			}
+			$record = self::load( $app_id, $token, $portal_id );
+			if ( ! is_array( $record ) || ! Portal_Receipt_Snapshot::valid( $snapshot ) || ! $snapshot['partial'] || ! self::matches_identity( $record, $snapshot ) ) {
+				return false;
+			}
+			if ( isset( $record['snapshot'] ) ) {
+				return $record['snapshot'] === $snapshot;
+			}
+			$details = array(
+				'basis'    => self::basis( $record ),
+				'snapshot' => $snapshot,
+			);
+			if ( function_exists( 'add_option' ) ) {
+				add_option( self::DETAILS_PREFIX . $app_id, $details, '', false );
+			} elseif ( ! isset( self::$memory[ self::DETAILS_PREFIX . $app_id ] ) ) {
+				self::$memory[ self::DETAILS_PREFIX . $app_id ] = $details;
+			}
+			// Detect revocation or canonical replacement during append; an orphan is never rendered.
+			$loaded = self::load( $app_id, $token, $portal_id );
+			return is_array( $loaded ) && isset( $loaded['snapshot'] ) && $loaded['snapshot'] === $snapshot;
+		}
+
+		private static function matches_identity( array $record, array $snapshot ) {
+			return isset( $snapshot['identity'] ) && $snapshot['identity'] === array(
+				'applicantName' => $record['applicantName'] ?? '',
+				'email'         => $record['email'] ?? '',
+			);
+		}
+
+		private static function basis( array $record ) {
+			return hash( 'sha256', serialize( $record ) );
+		}
+
+		private static function fetch_details( $app_id ) {
+			$key = self::DETAILS_PREFIX . $app_id;
+			return function_exists( 'get_option' ) ? get_option( $key, null ) : ( self::$memory[ $key ] ?? null );
 		}
 
 		/**

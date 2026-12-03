@@ -684,6 +684,16 @@ if ( ! class_exists( 'Portal_Submission_Pipeline' ) ) {
 							'selection'     => $selection,
 							'submittedAt'   => $date_received,
 							'dateReceived'  => $date_received,
+							'snapshot'      => Portal_Receipt_Snapshot::capture(
+								$definition,
+								$validated,
+								$file_meta,
+								$site,
+								array(
+									'applicantName' => $applicant,
+									'email'         => $row['email'],
+								)
+							),
 						)
 					);
 				}

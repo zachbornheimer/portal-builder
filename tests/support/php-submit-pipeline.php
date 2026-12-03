@@ -358,6 +358,8 @@ if ( is_wp_error( $result ) ) {
 	exit( 1 );
 }
 
+$receipt_id = $result['row']['applicationId'];
+$result['receipt_record'] = Portal_Receipt::load( $receipt_id, Portal_Receipt::token( $receipt_id ) );
 $result['artifactDir'] = $artifact;
 if ( $fake_store instanceof Portal_Fake_File_Store ) {
 	$result['googleStore'] = $fake_store->record();

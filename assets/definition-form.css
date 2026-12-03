@@ -820,6 +820,68 @@ body.single-portal button.dg-file-open:focus-visible {
   color: var(--ink-600);
 }
 
+.dg-receipt {
+  text-align: start;
+  color: var(--ink);
+}
+
+.dg-receipt h3 {
+  font-family: var(--font-display);
+  margin-block: var(--s-5) var(--s-3);
+}
+
+.dg-receipt dl {
+  margin: 0;
+}
+
+.dg-receipt dt {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  color: var(--ink);
+  margin-block-start: var(--s-3);
+}
+
+.dg-receipt dd {
+  margin: var(--s-1) 0 var(--s-3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dg-receipt-field {
+  border-block-start: 1px solid var(--rule);
+  padding-block: var(--s-2);
+}
+
+.dg-receipt-field .dg-receipt-field {
+  padding-inline-start: var(--s-4);
+}
+
+.dg-receipt-missing-details {
+  padding: var(--s-3);
+  border: 1px solid var(--rule);
+  background: var(--paper-50);
+}
+
+@media print {
+  .dg-receipt,
+  .dg-receipt p,
+  .dg-receipt dt,
+  .dg-receipt h2 {
+    color: #000;
+    background: #fff;
+  }
+
+  .dg-receipt-field > dl {
+    break-inside: avoid;
+  }
+
+  .dg-receipt a {
+    color: inherit;
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+  }
+}
+
 .dg-submit-success,
 .dg-access {
   max-width: 36rem;

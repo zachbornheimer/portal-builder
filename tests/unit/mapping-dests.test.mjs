@@ -1,0 +1,304 @@
+/** Applicant source enumeration → persisted mapping → production sheet cells. */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import {
+  defaultFieldDest,
+  flattenMappableFields,
+  genericStarterTemplate,
+  normalizeLoaded,
+  toggleSheetDest,
+} from "../../src/wizard/definitionModel.js";
+
+const root = process.cwd();
+const applicant = {
+  sub_title: "Mx",
+  sub_name: "  Zoë O’Connor  ",
+  sub_email: "Zoe+Applicant@Example.org",
+  sub_inst_affil: " École & Universität ",
+  sub_address_first_part: "001 Main St\nApt 02",
+  sub_city: "Montréal",
+  sub_country: "CA",
+  sub_state: "Québec",
+  sub_zip: "00102",
+  sub_phone: "+01 (020) 003-004 ext. 05",
+};
+
+function fixture(t) {
+  const dir = mkdtempSync(path.join(tmpdir(), "dg-mapping-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return (name, value) => {
+    const file = path.join(dir, `${name}.json`);
+    writeFileSync(file, JSON.stringify(value));
+    return file;
+  };
+}
+
+function php(harness, args) {
+  const result = spawnSync("php", [path.join(root, "tests/support", harness), ...args], {
+    encoding: "utf8",
+    env: { ...process.env, DG_TEST_MODE: "1" },
+    timeout: 10_000,
+  });
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  return JSON.parse(result.stdout);
+}
+
+function applicantDefinition() {
+  const definition = genericStarterTemplate();
+  definition.fields = [definition.fields[0]];
+  return definition;
+}
+
+test("every rendered applicant control has an independently selectable mapping source", (t) => {
+  const save = fixture(t);
+  const definition = applicantDefinition();
+  const { html } = php("php-render-definition.php", [save("definition", definition)]);
+  const renderedNames = [...html.matchAll(/<(?:input|select)\b[^>]*\bname="(sub_[^"]+)"/g)]
+    .map((match) => match[1]);
+  const sources = flattenMappableFields(definition.fields);
+  assert.deepEqual(renderedNames.sort(), Object.keys(applicant).sort(), "all actual applicant renderer children");
+  for (const name of renderedNames) {
+    assert.ok(sources.some((source) => source.id === name), `${name} is available in Map`);
+  }
+});
+
+test("selected applicant sources survive model binding and serialize exact sheet values", (t) => {
+  const save = fixture(t);
+  const definition = applicantDefinition();
+  const sources = flattenMappableFields(definition.fields);
+  definition.mapping.fieldDest = { applicant: defaultFieldDest(definition.fields[0], definition.mapping) };
+  for (const source of sources.filter((source) => source.id !== "applicant")) {
+    definition.mapping.fieldDest[source.id] = toggleSheetDest("", "Housekeeping", source.label);
+  }
+  const loaded = normalizeLoaded(JSON.parse(JSON.stringify(definition)));
+  const named = php("php-sheet-headers.php", [
+    "named",
+    save("definition", loaded),
+    save("row", applicant),
+    "Housekeeping",
+  ]);
+  assert.equal(named.Applicant, applicant.sub_name, "legacy pack → Applicant remains a name alias");
+  for (const [key, value] of Object.entries(applicant)) {
+    const source = sources.find((field) => field.id === key);
+    assert.ok(source, `${key} can be selected`);
+    assert.equal(named[source.label], value, `${key} retains exact text`);
+  }
+  const headers = Object.keys(named).reverse();
+  const cells = php("php-sheet-headers.php", [
+    "cells",
+    save("cells-definition", loaded),
+    save("cells-row", applicant),
+    "Housekeeping",
+    save("headers", headers),
+  ]);
+  assert.deepEqual(cells, headers.map((header) => named[header]));
+});
+
+test("manual child mappings work without a legacy pack destination and do not leak into another sheet", (t) => {
+  const save = fixture(t);
+  const definition = applicantDefinition();
+  definition.mapping.fieldDest = {
+    sub_name: "sheet:Housekeeping:Name",
+    sub_zip: "sheet:Housekeeping:Postal code",
+    sub_phone: "sheet:Adjudicator:Contact",
+  };
+  const definitionFile = save("definition", definition);
+  const rowFile = save("row", applicant);
+  assert.deepEqual(php("php-sheet-headers.php", ["named", definitionFile, rowFile, "Housekeeping"]), {
+    Name: applicant.sub_name,
+    "Postal code": applicant.sub_zip,
+  });
+  assert.deepEqual(php("php-sheet-headers.php", ["named", definitionFile, rowFile, "Adjudicator"]), {
+    Contact: applicant.sub_phone,
+  });
+});
+
+test("supported scalar types preserve text, zero and false, consent persists, and unselected siblings stay empty", (t) => {
+  const save = fixture(t);
+  const definition = applicantDefinition();
+  definition.fields = [
+    { id: "short", type: "short_text" },
+    { id: "long", type: "long_text" },
+    { id: "email", type: "email" },
+    { id: "phone", type: "phone" },
+    { id: "zero", type: "short_text" },
+    { id: "false_value", type: "short_text" },
+    { id: "consent", type: "disclaimer", required: true },
+    { id: "optional_consent", type: "disclaimer" },
+    {
+      id: "branch",
+      type: "branch",
+      options: [
+        { id: "selected", label: "Selected", children: [{ id: "active", type: "short_text" }] },
+        { id: "sibling", label: "Sibling", children: [{ id: "inactive", type: "short_text" }] },
+      ],
+    },
+  ];
+  definition.mapping.fieldDest = Object.fromEntries(
+    flattenMappableFields(definition.fields)
+      .map((field) => [field.id, `sheet:Housekeeping:${field.id}`]),
+  );
+  const { named, validated } = php("php-mapping-values.php", [
+    save("definition", definition),
+    save("submission", {
+      values: {
+        sub_short: "  École  ",
+        sub_long: "line one\nline two",
+        sub_email: "Exact+Tag@Example.org",
+        sub_phone: "+01 002",
+        sub_zero: 0,
+        sub_false_value: false,
+        sub_consent: "1",
+        sub_branch: "selected",
+        sub_active: "actual",
+        sub_inactive: "must not persist",
+      },
+    }),
+  ]);
+  assert.equal(validated.values.consent, true);
+  assert.equal(validated.values.optional_consent, false);
+  assert.equal(validated.values.inactive, undefined);
+  assert.deepEqual(named, {
+    short: "  École  ",
+    long: "line one\nline two",
+    email: "Exact+Tag@Example.org",
+    phone: "+01 002",
+    zero: "0",
+    false_value: "0",
+    consent: "1",
+    optional_consent: "0",
+    branch: "selected",
+    active: "actual",
+    inactive: "",
+  });
+});
+
+test("all supported upload types map exact stored links without losing original file metadata", (t) => {
+  const save = fixture(t);
+  const definition = applicantDefinition();
+  definition.fields = ["file", "score_file", "recording_file", "bio_file"]
+    .map((type) => ({ id: type, type, required: true }));
+  definition.mapping.fieldDest = Object.fromEntries(definition.fields
+    .map((field) => [field.id, `sheet:Housekeeping:${field.id}`]));
+  const files = Object.fromEntries(definition.fields.map((field) => [field.id, {
+    name: field.type === "recording_file" ? "Original Track 001.mp3" : "Original Résumé 001.pdf",
+    contents: field.type === "recording_file" ? "ID3-original-test-audio" : "%PDF-original-test-file",
+  }]));
+  const drivePaths = Object.fromEntries(definition.fields.map((field) => [
+    `${field.id}_link`,
+    `https://drive.google.com/file/d/${field.id}_001/view?token=Original%2BToken`,
+  ]));
+  const { named, validated } = php("php-mapping-values.php", [
+    save("definition", definition),
+    save("submission", { files, drivePaths }),
+  ]);
+  for (const field of definition.fields) {
+    assert.equal(named[field.id], drivePaths[`${field.id}_link`]);
+    assert.equal(validated.files[field.id].name, files[field.id].name);
+  }
+});
+
+test("nested applicant packs serialize child mappings and removing the pack retires those sources", (t) => {
+  const save = fixture(t);
+  const definition = applicantDefinition();
+  const pack = definition.fields[0];
+  definition.fields = [{
+    id: "details",
+    type: "group",
+    children: [{
+      id: "route",
+      type: "branch",
+      options: [{ id: "apply", label: "Apply", children: [pack] }],
+    }],
+  }];
+  definition.mapping.fieldDest = { sub_phone: "sheet:Housekeeping:Phone" };
+  const rowFile = save("row", applicant);
+  assert.deepEqual(
+    php("php-sheet-headers.php", [
+      "named",
+      save("nested", definition),
+      rowFile,
+      "Housekeeping",
+    ]),
+    { Phone: applicant.sub_phone },
+  );
+  definition.fields = [];
+  assert.deepEqual(
+    php("php-sheet-headers.php", [
+      "cells",
+      save("removed", definition),
+      rowFile,
+      "Housekeeping",
+    ]),
+    [],
+    "orphaned child destinations do not expose applicant data",
+  );
+});
+
+test("mapping receipt URLs preserves the original token and exact URL bytes", (t) => {
+  const save = fixture(t);
+  const definition = applicantDefinition();
+  definition.mapping.fieldDest = { receiptUrl: "sheet:Housekeeping:Receipt" };
+  const receiptUrl = "https://example.org/receipt/?token=Original%2BToken_001&application=0002#receipt";
+  assert.deepEqual(
+    php("php-sheet-headers.php", [
+      "named",
+      save("definition", definition),
+      save("row", { receiptUrl }),
+      "Housekeeping",
+    ]),
+    { Receipt: receiptUrl },
+  );
+});
+
+test("Map renders every applicant child with its persisted sheet selection", async () => {
+  const { createServer } = await import("vite");
+  const server = await createServer({ server: { middlewareMode: true }, appType: "custom" });
+  try {
+    const { default: MapStep } = await server.ssrLoadModule("/src/wizard/steps/MapStep.svelte");
+    const { render } = await server.ssrLoadModule("svelte/server");
+    const definition = applicantDefinition();
+    definition.mapping.fieldDest = Object.fromEntries(
+      flattenMappableFields(definition.fields)
+        .map((source) => [source.id, defaultFieldDest(source, definition.mapping)]),
+    );
+    const { body } = render(MapStep, {
+      props: {
+        definition,
+        onChange() {},
+        onContinue() {},
+        onBack() {},
+      },
+    });
+    for (const key of Object.keys(applicant)) {
+      const id = `dg-map-${key}-sheet-sheet_housekeeping`;
+      const input = body.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`));
+      assert.ok(input, `${key} has its own selectable checkbox`);
+      assert.match(input[0], /\bchecked(?:[\s=>])/, `${key} restores the selected destination`);
+    }
+  } finally {
+    await server.close();
+  }
+});
+
+test("missing optional applicant values produce empty mapped cells without changing present zero strings", (t) => {
+  const save = fixture(t);
+  const definition = applicantDefinition();
+  definition.mapping.fieldDest = {
+    sub_inst_affil: "sheet:Housekeeping:Affiliation",
+    sub_zip: "sheet:Housekeeping:Postal code",
+  };
+  assert.deepEqual(
+    php("php-sheet-headers.php", [
+      "named",
+      save("definition", definition),
+      save("row", { sub_zip: "0" }),
+      "Housekeeping",
+    ]),
+    { Affiliation: "", "Postal code": "0" },
+  );
+});

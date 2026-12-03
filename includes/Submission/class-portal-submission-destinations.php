@@ -236,16 +236,33 @@ if ( ! class_exists( 'Portal_Submission_Destinations' ) ) {
 				$fields,
 				static function ( $field ) use ( $visitor, $field_dest, $row, $sheet_name, $definition ) {
 					$id = isset( $field['id'] ) ? (string) $field['id'] : '';
-					if ( '' === $id || ! isset( $field_dest[ $id ] ) ) {
+					if ( '' === $id ) {
 						return;
 					}
-					Portal_Submission_Destinations::emit_sheet_dests(
-						$field_dest[ $id ],
-						$sheet_name,
-						Portal_Submission_Destinations::value_for_field( $field, $row ),
-						$visitor,
-						$definition
-					);
+					if ( isset( $field_dest[ $id ] ) ) {
+						Portal_Submission_Destinations::emit_sheet_dests(
+							$field_dest[ $id ],
+							$sheet_name,
+							Portal_Submission_Destinations::value_for_field( $field, $row ),
+							$visitor,
+							$definition
+						);
+					}
+					if ( 'applicant_pack' !== ( $field['type'] ?? '' ) ) {
+						return;
+					}
+					foreach ( array_merge( Portal_Submission_Field_Rules::APPLICANT_PACK_REQUIRED, Portal_Submission_Field_Rules::APPLICANT_PACK_OPTIONAL ) as $key ) {
+						if ( ! isset( $field_dest[ $key ] ) ) {
+							continue;
+						}
+						Portal_Submission_Destinations::emit_sheet_dests(
+							$field_dest[ $key ],
+							$sheet_name,
+							isset( $row[ $key ] ) ? (string) $row[ $key ] : '',
+							$visitor,
+							$definition
+						);
+					}
 				}
 			);
 
@@ -395,11 +412,11 @@ if ( ! class_exists( 'Portal_Submission_Destinations' ) ) {
 				return isset( $row['sub_name'] ) ? (string) $row['sub_name'] : '';
 			}
 			if ( isset( $row[ $id ] ) && ! is_array( $row[ $id ] ) ) {
-				return (string) $row[ $id ];
+				return false === $row[ $id ] ? '0' : (string) $row[ $id ];
 			}
 			$prefixed = 'sub_' . $id;
 			if ( isset( $row[ $prefixed ] ) && ! is_array( $row[ $prefixed ] ) ) {
-				return (string) $row[ $prefixed ];
+				return false === $row[ $prefixed ] ? '0' : (string) $row[ $prefixed ];
 			}
 			return '';
 		}

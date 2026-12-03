@@ -5,6 +5,7 @@
  * @package DragonGate
  */
 
+require_once __DIR__ . '/class-portal-receipt-presenter.php';
 if ( ! class_exists( 'Portal_Public_Render' ) ) {
 
 	/**
@@ -237,19 +238,19 @@ if ( ! class_exists( 'Portal_Public_Render' ) ) {
 		}
 
 		/**
-		 * Minimal receipt page for definition submissions (email link target).
+		 * Original submission receipt page (permanent email link target).
 		 *
 		 * @param int $post_id Portal ID.
 		 * @return string
 		 */
 		public static function render_receipt_view( $post_id ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$app_id = isset( $_GET['app'] ) ? sanitize_text_field( wp_unslash( $_GET['app'] ) ) : '';
+			$app_id = isset( $_GET['app'] ) && is_string( $_GET['app'] ) ? wp_unslash( $_GET['app'] ) : '';
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-			$token = isset( $_GET['t'] ) ? sanitize_text_field( wp_unslash( $_GET['t'] ) ) : '';
+			$token = isset( $_GET['t'] ) && is_string( $_GET['t'] ) ? wp_unslash( $_GET['t'] ) : '';
 
 			$record = class_exists( 'Portal_Receipt' )
-				? Portal_Receipt::load( $app_id, $token )
+				? Portal_Receipt::load( $app_id, $token, $post_id )
 				: null;
 
 			if ( ! is_array( $record ) ) {
@@ -262,22 +263,10 @@ if ( ! class_exists( 'Portal_Public_Render' ) ) {
 				);
 			}
 
-			$stored_id   = isset( $record['applicationId'] ) ? (string) $record['applicationId'] : $app_id;
-			$stored_name = isset( $record['applicantName'] ) ? (string) $record['applicantName'] : '';
-			$stored_mail = isset( $record['email'] ) ? (string) $record['email'] : '';
-			$portal      = isset( $record['portalTitle'] ) ? (string) $record['portalTitle'] : get_the_title( $post_id );
-
-			$receipt = sprintf(
-				'<div class="dg-receipt" data-dg-receipt="1" data-dg-app-id="%1$s"><h2>%2$s</h2><p>Application ID: <code>%1$s</code></p><p>Portal: %3$s</p>%4$s%5$s</div>',
-				esc_attr( $stored_id ),
-				esc_html__( 'Application receipt', 'dragongate-portals' ),
-				esc_html( $portal ),
-				$stored_name ? '<p>Name: ' . esc_html( $stored_name ) . '</p>' : '',
-				$stored_mail ? '<p>Email: ' . esc_html( $stored_mail ) . '</p>' : ''
-			);
+			$receipt = Portal_Receipt_Presenter::render( $record );
 
 			return self::wrap_packet(
-				self::render_packet_head( get_the_title( $post_id ) ) . $receipt
+				self::render_packet_head( $record['portalTitle'] ?? '' ) . $receipt
 			);
 		}
 
