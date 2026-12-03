@@ -688,6 +688,10 @@ if ( ! class_exists( 'Portal_Submission_Pipeline' ) ) {
 					);
 				}
 
+				if ( class_exists( 'Portal_Receipt' ) ) {
+					$receipt_url       = Portal_Receipt::url( $portal_id, $submission_id );
+					$row['receiptUrl'] = $receipt_url;
+				}
 				$phase              = 'sheet';
 				$sheet_path         = $this->sheets->append_row( $portal_id, $row );
 				$dests['sheet']     = 'ok';

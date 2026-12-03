@@ -395,6 +395,14 @@ function harness_stub_mail_options( $operator_email, $admin_email ) {
 			: array();
 		return array_key_exists( $key, $opts ) ? $opts[ $key ] : $default;
 	}
+function add_option( $key, $value, $deprecated = '', $autoload = null ) {
+	unset( $deprecated, $autoload );
+	if ( array_key_exists( $key, $GLOBALS['dg_harness_options'] ) ) {
+		return false;
+	}
+	$GLOBALS['dg_harness_options'][ $key ] = $value;
+	return true;
+}
 }
 
 /**

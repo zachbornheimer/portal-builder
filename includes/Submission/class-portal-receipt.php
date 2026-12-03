@@ -67,12 +67,16 @@ if ( ! class_exists( 'Portal_Receipt' ) ) {
 		}
 
 		/**
-		 * HMAC for an application id.
+		 * Reuse the issued bearer; use the signing key only for first issuance.
 		 *
 		 * @param string $app_id Application id.
 		 * @return string
 		 */
 		public static function token( $app_id ) {
+			$record = self::fetch( (string) $app_id );
+			if ( is_array( $record ) ) {
+				return isset( $record['token'] ) && is_string( $record['token'] ) ? $record['token'] : '';
+			}
 			return hash_hmac( self::HMAC_ALGO, (string) $app_id, self::secret() );
 		}
 
@@ -105,18 +109,28 @@ if ( ! class_exists( 'Portal_Receipt' ) ) {
 		 * @return array<string,mixed>
 		 */
 		public static function store( $app_id, array $record ) {
-			$app_id                  = (string) $app_id;
-			$record['token']         = self::token( $app_id );
-			$record['appId']         = $app_id;
-			self::$memory[ $app_id ] = $record;
-			if ( function_exists( 'update_option' ) ) {
-				update_option( self::OPTION_PREFIX . $app_id, $record, false );
+			$app_id = (string) $app_id;
+			$stored = self::fetch( $app_id );
+			if ( is_array( $stored ) ) {
+				return $stored;
 			}
+			$record['token'] = self::token( $app_id );
+			$record['appId'] = $app_id;
+			if ( function_exists( 'add_option' ) ) {
+				// First issuance is atomic: never replace another bearer or a revocation.
+				add_option( self::OPTION_PREFIX . $app_id, $record, '', false );
+				$stored = self::fetch( $app_id );
+				if ( ! is_array( $stored ) ) {
+					throw new RuntimeException( 'Could not persist application receipt.' );
+				}
+				return $stored;
+			}
+			self::$memory[ $app_id ] = $record;
 			return $record;
 		}
 
 		/**
-		 * Return the stored record when the HMAC matches; otherwise null.
+		 * Authorize only the bearer stored for this application, without a TTL.
 		 *
 		 * @param string $app_id Application id.
 		 * @param string $token  HMAC from the query string.
@@ -125,15 +139,15 @@ if ( ! class_exists( 'Portal_Receipt' ) ) {
 		public static function load( $app_id, $token ) {
 			$app_id = (string) $app_id;
 			$token  = (string) $token;
-			if ( '' === $app_id || '' === $token ) {
-				return null;
-			}
-			$expected = self::token( $app_id );
-			if ( ! hash_equals( $expected, $token ) ) {
-				return null;
-			}
 			$record = self::fetch( $app_id );
-			return is_array( $record ) ? $record : null;
+			if ( '' === $app_id || '' === $token || ! is_array( $record ) ) {
+				return null;
+			}
+			if ( ! isset( $record['appId'], $record['token'] ) || $record['appId'] !== $app_id
+				|| ! is_string( $record['token'] ) || '' === $record['token'] ) {
+				return null;
+			}
+			return hash_equals( $record['token'], $token ) ? $record : null;
 		}
 
 		/**
@@ -145,9 +159,7 @@ if ( ! class_exists( 'Portal_Receipt' ) ) {
 		private static function fetch( $app_id ) {
 			if ( function_exists( 'get_option' ) ) {
 				$stored = get_option( self::OPTION_PREFIX . $app_id, null );
-				if ( is_array( $stored ) ) {
-					return $stored;
-				}
+				return is_array( $stored ) ? $stored : null;
 			}
 			return isset( self::$memory[ $app_id ] ) ? self::$memory[ $app_id ] : null;
 		}
