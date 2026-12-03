@@ -24,7 +24,7 @@ if ( ! class_exists( 'Portal_Public_Render' ) ) {
 		const MSG_DEADLINE          = 'The application deadline has passed.';
 		const MSG_CLOSED            = 'This portal is closed.';
 		const MSG_NOT_ACCEPTING     = 'This portal is not currently accepting applications.';
-		const MSG_RECEIPT_INVALID   = 'This receipt link is invalid or has expired.';
+		const MSG_RECEIPT_INVALID   = 'This receipt link is invalid or is no longer available.';
 
 		const ACCESS_EYEBROW            = 'Members only';
 		const ACCESS_HEADING_LOGIN      = 'Sign in to apply.';
@@ -255,7 +255,7 @@ if ( ! class_exists( 'Portal_Public_Render' ) ) {
 			if ( ! is_array( $record ) ) {
 				$missing = sprintf(
 					'<div class="dg-receipt" data-dg-receipt="missing"><p>%s</p></div>',
-					esc_html__( 'This receipt link is invalid or has expired.', 'dragongate-portals' )
+					esc_html__( self::MSG_RECEIPT_INVALID, 'dragongate-portals' )
 				);
 				return self::wrap_packet(
 					self::render_packet_head( get_the_title( $post_id ) ) . $missing

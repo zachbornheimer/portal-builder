@@ -90,6 +90,17 @@ function get_option( $key, $default = false ) {
 	return $default;
 }
 
+function add_option( $key, $value, $deprecated = '', $autoload = null ) {
+	unset( $deprecated, $autoload );
+	if ( ! empty( $GLOBALS['dg_option_write_fail'] ) || array_key_exists( $key, $GLOBALS['dg_option_store'] ) ) {
+		return false;
+	}
+	if ( ! empty( $GLOBALS['dg_concurrent_receipt'] ) ) {
+		$value = $GLOBALS['dg_concurrent_receipt'];
+	}
+	$GLOBALS['dg_option_store'][ $key ] = $value;
+	return true;
+}
 $repo_root = dirname( __DIR__, 2 );
 
 require_once $repo_root . '/includes/class-portal-options.php';
@@ -122,6 +133,68 @@ exit( 0 );
  * @return mixed
  */
 function run_receipt_op( $op, array $args ) {
+	if ( 'concurrent-issuance' === $op ) {
+		$app_id = 'dg_concurrent';
+		$GLOBALS['dg_concurrent_receipt'] = array( 'appId' => $app_id, 'token' => 'winning-bearer' );
+		$stored = Portal_Receipt::store( $app_id, array( 'applicantName' => 'Losing writer' ) );
+		parse_str( parse_url( Portal_Receipt::url( 25657, $app_id ), PHP_URL_QUERY ), $query );
+		return array(
+			'winning_bearer_preserved' => $stored['token'] === 'winning-bearer',
+			'url_uses_winning_bearer' => $query['t'] === 'winning-bearer',
+			'winning_bearer_authorized' => null !== Portal_Receipt::load( $app_id, 'winning-bearer' ),
+		);
+	}
+	if ( 'restore-record' === $op ) {
+		$record = load_json_object( $args[0], 'saved receipt' );
+		$GLOBALS['dg_option_store'][ Portal_Receipt::OPTION_PREFIX . $record['appId'] ] = $record;
+		Portal_Receipt::use_secret( 'new-process-rotated-key' );
+		return array( 'authorized' => null !== Portal_Receipt::load( $record['appId'], $record['token'] ) );
+	}
+	if ( 'lifetime' === $op ) {
+		$app_id = 'dg_persistent_receipt';
+		$key = Portal_Receipt::OPTION_PREFIX . $app_id;
+		Portal_Receipt::use_secret( 'original-receipt-key' );
+		store_sample_receipt( $app_id );
+		$original = Portal_Receipt::token( $app_id );
+		$old_url = Portal_Receipt::url( 25657, $app_id );
+		Portal_Receipt::use_secret( 'rotated-wordpress-auth-salt' );
+		if ( isset( $args[1] ) && 'same-key' === $args[1] ) {
+			Portal_Receipt::use_secret( 'original-receipt-key' );
+		}
+		$scenario = isset( $args[0] ) ? $args[0] : 'rotate';
+		if ( 'repeat-store' === $scenario ) {
+			store_sample_receipt( $app_id );
+		} elseif ( 'delete' === $scenario ) {
+			unset( $GLOBALS['dg_option_store'][ $key ] );
+		} elseif ( 'revoke' === $scenario ) {
+			$GLOBALS['dg_option_store'][ $key ]['token'] = '';
+		} elseif ( 'replace' === $scenario ) {
+			$GLOBALS['dg_option_store'][ $key ]['token'] = 'deliberately-replaced-token';
+		} elseif ( 'missing-token' === $scenario ) {
+			unset( $GLOBALS['dg_option_store'][ $key ]['token'] );
+		} elseif ( 'wrong-app' === $scenario ) {
+			$GLOBALS['dg_option_store'][ $key ]['appId'] = 'another-application';
+		}
+		$presented = 'cross-app' === $scenario ? 'another-application' : $app_id;
+		$token = 'tamper' === $scenario ? str_repeat( '0', 64 ) : $original;
+		$_GET = array( 'app' => $presented, 't' => $token );
+		return array(
+			'saved_record' => $GLOBALS['dg_option_store'][ $key ] ?? null,
+			'authorized' => is_array( Portal_Receipt::load( $presented, $token ) ),
+			'html' => Portal_Public_Render::render_receipt_view( 25657 ),
+			'url_unchanged' => $old_url === Portal_Receipt::url( 25657, $app_id ),
+			'token_unchanged' => $original === Portal_Receipt::token( $app_id ),
+		);
+	}
+	if ( 'persistence-failure' === $op ) {
+		$GLOBALS['dg_option_write_fail'] = true;
+		try {
+			store_sample_receipt( 'dg_failed_write' );
+		} catch ( RuntimeException $e ) {
+			return array( 'rejected' => true, 'message' => $e->getMessage() );
+		}
+		return array( 'rejected' => false );
+	}
 	if ( 'url' === $op ) {
 		if ( ! class_exists( 'Portal_Receipt' ) || ! method_exists( 'Portal_Receipt', 'url' ) ) {
 			throw new Exception( 'missing Portal_Receipt::url' );
