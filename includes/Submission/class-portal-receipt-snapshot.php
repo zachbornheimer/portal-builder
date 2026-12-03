@@ -2,14 +2,20 @@
 /** Original, display-only submission details. @package DragonGate */
 
 class Portal_Receipt_Snapshot {
-	const VERSION = 1;
-	const FILE_TYPES = array( 'file', 'score_file', 'recording_file', 'bio_file' );
-	const VALUE_TYPES = array( 'short_text', 'long_text', 'email', 'phone', 'branch', 'multiselect', 'checkbox', 'disclaimer', 'consent' );
+	const VERSION          = 1;
+	const FILE_TYPES       = array( 'file', 'score_file', 'recording_file', 'bio_file' );
+	const VALUE_TYPES      = array( 'short_text', 'long_text', 'email', 'phone', 'branch', 'multiselect', 'checkbox', 'disclaimer', 'consent' );
 	const APPLICANT_FIELDS = array(
-		'sub_title' => 'Title', 'sub_name' => 'Name', 'sub_email' => 'Email Address',
-		'sub_inst_affil' => 'Institutional Affiliation', 'sub_address_first_part' => 'Address (Home/Work)',
-		'sub_city' => 'City', 'sub_country' => 'Country', 'sub_state' => 'State/Region',
-		'sub_zip' => 'Zip', 'sub_phone' => 'Phone',
+		'sub_title'              => 'Title',
+		'sub_name'               => 'Name',
+		'sub_email'              => 'Email Address',
+		'sub_inst_affil'         => 'Institutional Affiliation',
+		'sub_address_first_part' => 'Address (Home/Work)',
+		'sub_city'               => 'City',
+		'sub_country'            => 'Country',
+		'sub_state'              => 'State/Region',
+		'sub_zip'                => 'Zip',
+		'sub_phone'              => 'Phone',
 	);
 
 	/** Capture only validated active answers and durable upload metadata, never POST/configuration. */
@@ -17,15 +23,30 @@ class Portal_Receipt_Snapshot {
 		$fields = self::capture_fields( $definition['fields'], $validated, $uploads );
 		if ( class_exists( 'Portal_Legal_Disclaimers' ) ) {
 			foreach ( Portal_Legal_Disclaimers::rows() as $row ) {
-				$fields[] = array( 'id' => $row['field_id'], 'label' => $row['text'], 'type' => 'disclaimer', 'value' => $validated['values'][ $row['field_id'] ] );
+				$fields[] = array(
+					'id'    => $row['field_id'],
+					'label' => $row['text'],
+					'type'  => 'disclaimer',
+					'value' => $validated['values'][ $row['field_id'] ],
+				);
 			}
 		}
 		if ( array_key_exists( 'anonymize_ack', $validated['values'] ) ) {
 			$resolved = Portal_Site_Defaults::resolve( $definition, $site );
-			$label = ! empty( $resolved['anonymizeAck'] ) ? $resolved['anonymizeAck'] : Portal_Site_Defaults::BUILTIN_ANONYMIZE_ACK;
-			$fields[] = array( 'id' => 'anonymize_ack', 'label' => $label, 'type' => 'consent', 'value' => $validated['values']['anonymize_ack'] );
+			$label    = ! empty( $resolved['anonymizeAck'] ) ? $resolved['anonymizeAck'] : Portal_Site_Defaults::BUILTIN_ANONYMIZE_ACK;
+			$fields[] = array(
+				'id'    => 'anonymize_ack',
+				'label' => $label,
+				'type'  => 'consent',
+				'value' => $validated['values']['anonymize_ack'],
+			);
 		}
-		$snapshot = array( 'version' => self::VERSION, 'partial' => false, 'identity' => $identity, 'fields' => $fields );
+		$snapshot = array(
+			'version'  => self::VERSION,
+			'partial'  => false,
+			'identity' => $identity,
+			'fields'   => $fields,
+		);
 		if ( ! self::valid( $snapshot ) ) {
 			throw new InvalidArgumentException( 'Invalid receipt snapshot.' );
 		}
@@ -35,12 +56,16 @@ class Portal_Receipt_Snapshot {
 	private static function capture_fields( array $fields, array $validated, array $uploads ) {
 		$out = array();
 		foreach ( $fields as $field ) {
-			$id = $field['id'];
+			$id   = $field['id'];
 			$type = $field['type'];
 			if ( 'static_html' === $type ) {
 				continue;
 			}
-			$node = array( 'id' => $id, 'label' => $field['label'], 'type' => $type );
+			$node = array(
+				'id'    => $id,
+				'label' => $field['label'],
+				'type'  => $type,
+			);
 			if ( 'disclaimer' === $type && isset( $field['text'] ) ) {
 				$node['text'] = (string) $field['text'];
 			}
@@ -49,16 +74,21 @@ class Portal_Receipt_Snapshot {
 			} elseif ( 'applicant_pack' === $type ) {
 				$node['children'] = array();
 				foreach ( self::APPLICANT_FIELDS as $key => $label ) {
-					$child_type = 'sub_email' === $key ? 'email' : ( 'sub_phone' === $key ? 'phone' : 'short_text' );
-					$node['children'][] = array( 'id' => $key, 'label' => $label, 'type' => $child_type, 'value' => isset( $validated['applicant'][ $key ] ) ? $validated['applicant'][ $key ] : '' );
+					$child_type         = 'sub_email' === $key ? 'email' : ( 'sub_phone' === $key ? 'phone' : 'short_text' );
+					$node['children'][] = array(
+						'id'    => $key,
+						'label' => $label,
+						'type'  => $child_type,
+						'value' => isset( $validated['applicant'][ $key ] ) ? $validated['applicant'][ $key ] : '',
+					);
 				}
 			} elseif ( in_array( $type, self::FILE_TYPES, true ) ) {
 				$node['value'] = array( 'uploaded' => isset( $uploads[ $id ] ) );
 				if ( isset( $uploads[ $id ] ) ) {
-					$meta = $uploads[ $id ];
-					$original_name = $validated['files'][ $id ]['name'] ?? $meta['filename'];
+					$meta                      = $uploads[ $id ];
+					$original_name             = $validated['files'][ $id ]['name'] ?? $meta['filename'];
 					$node['value']['filename'] = basename( str_replace( '\\', '/', $original_name ) );
-					$node['value']['bytes'] = $meta['bytes'];
+					$node['value']['bytes']    = $meta['bytes'];
 					if ( isset( $meta['path'] ) && self::file_url( $meta['path'] ) ) {
 						$node['value']['url'] = $meta['path'];
 					}
@@ -70,7 +100,7 @@ class Portal_Receipt_Snapshot {
 					foreach ( $field['options'] as $option ) {
 						if ( $option['id'] === $node['value'] ) {
 							$node['displayValue'] = $option['label'];
-							$node['children'] = self::capture_fields( $option['children'], $validated, $uploads );
+							$node['children']     = self::capture_fields( $option['children'], $validated, $uploads );
 							break;
 						}
 					}
@@ -103,7 +133,7 @@ class Portal_Receipt_Snapshot {
 		} elseif ( isset( $snapshot['source'] ) ) {
 			return false;
 		}
-		$count = 0;
+		$count   = 0;
 		$encoded = json_encode( $snapshot );
 		return false !== $encoded && strlen( $encoded ) <= 1048576 && self::valid_fields( $snapshot['fields'], 0, $count );
 	}

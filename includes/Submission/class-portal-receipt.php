@@ -13,15 +13,15 @@ if ( ! class_exists( 'Portal_Receipt' ) ) {
 	 */
 	class Portal_Receipt {
 
-		const OPTION_PREFIX = 'dg_receipt_';
+		const OPTION_PREFIX  = 'dg_receipt_';
 		const DETAILS_PREFIX = 'dg_receipt_details_';
-		const QUERY_FLAG    = 'dg-receipt';
-		const QUERY_APP     = 'app';
-		const QUERY_TOKEN   = 't';
-		const FILTER_SECRET = 'dg_receipt_secret';
-		const HMAC_ALGO     = 'sha256';
-		const DATE_FORMAT   = 'M d, Y';
-		const FALLBACK_PATH = '/';
+		const QUERY_FLAG     = 'dg-receipt';
+		const QUERY_APP      = 'app';
+		const QUERY_TOKEN    = 't';
+		const FILTER_SECRET  = 'dg_receipt_secret';
+		const HMAC_ALGO      = 'sha256';
+		const DATE_FORMAT    = 'M d, Y';
+		const FALLBACK_PATH  = '/';
 
 		/**
 		 * In-process store when WP options are absent.
@@ -179,7 +179,10 @@ if ( ! class_exists( 'Portal_Receipt' ) ) {
 			if ( isset( $record['snapshot'] ) ) {
 				return $record['snapshot'] === $snapshot;
 			}
-			$details = array( 'basis' => self::basis( $record ), 'snapshot' => $snapshot );
+			$details = array(
+				'basis'    => self::basis( $record ),
+				'snapshot' => $snapshot,
+			);
 			if ( function_exists( 'add_option' ) ) {
 				add_option( self::DETAILS_PREFIX . $app_id, $details, '', false );
 			} elseif ( ! isset( self::$memory[ self::DETAILS_PREFIX . $app_id ] ) ) {
@@ -192,7 +195,8 @@ if ( ! class_exists( 'Portal_Receipt' ) ) {
 
 		private static function matches_identity( array $record, array $snapshot ) {
 			return isset( $snapshot['identity'] ) && $snapshot['identity'] === array(
-				'applicantName' => $record['applicantName'] ?? '', 'email' => $record['email'] ?? '',
+				'applicantName' => $record['applicantName'] ?? '',
+				'email'         => $record['email'] ?? '',
 			);
 		}
 

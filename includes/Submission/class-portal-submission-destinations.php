@@ -263,7 +263,6 @@ if ( ! class_exists( 'Portal_Submission_Destinations' ) ) {
 							$definition
 						);
 					}
-
 				}
 			);
 

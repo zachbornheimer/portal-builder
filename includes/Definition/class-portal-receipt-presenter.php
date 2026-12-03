@@ -5,13 +5,20 @@ class Portal_Receipt_Presenter {
 	const MISSING = 'Some original submission details were not retained. Contact details (title, affiliation, address, city, state/region, country, zip and phone), answers and uploads not shown here are unavailable; no current form defaults have been substituted.';
 
 	public static function render( array $record ) {
-		$id = $record['applicationId'] ?? $record['appId'];
-		$html = '';
+		$id    = $record['applicationId'] ?? $record['appId'];
+		$html  = '';
 		$html .= '<article class="dg-receipt" data-dg-receipt="1" data-dg-app-id="' . esc_attr( $id ) . '"><h2>' . esc_html__( 'Application receipt', 'dragongate-portals' ) . '</h2><dl>';
-		foreach ( array( 'Application ID' => $id, 'Portal' => $record['portalTitle'] ?? '', 'Submitted' => $record['submittedAt'] ?? $record['dateReceived'] ?? '', 'Name' => $record['applicantName'] ?? '', 'Email' => $record['email'] ?? '', 'Selection' => $record['selection'] ?? '' ) as $label => $value ) {
+		foreach ( array(
+			'Application ID' => $id,
+			'Portal'         => $record['portalTitle'] ?? '',
+			'Submitted'      => $record['submittedAt'] ?? $record['dateReceived'] ?? '',
+			'Name'           => $record['applicantName'] ?? '',
+			'Email'          => $record['email'] ?? '',
+			'Selection'      => $record['selection'] ?? '',
+		) as $label => $value ) {
 			$html .= self::answer( $label, $value );
 		}
-		$html .= '</dl>';
+		$html    .= '</dl>';
 		$snapshot = $record['snapshot'] ?? null;
 		if ( ! is_array( $snapshot ) || ! Portal_Receipt_Snapshot::valid( $snapshot ) || $snapshot['partial'] ) {
 			$html .= '<p class="dg-receipt-missing-details" role="note">' . esc_html__( self::MISSING, 'dragongate-portals' ) . '</p>';
@@ -29,7 +36,7 @@ class Portal_Receipt_Presenter {
 			if ( in_array( $node['type'], array( 'group', 'applicant_pack' ), true ) ) {
 				$html .= '<h3>' . esc_html( $node['label'] ) . '</h3>';
 			} elseif ( in_array( $node['type'], Portal_Receipt_Snapshot::FILE_TYPES, true ) ) {
-				$file = $node['value'];
+				$file  = $node['value'];
 				$value = $file['uploaded'] ? 'Uploaded' : 'Not provided';
 				if ( isset( $file['filename'] ) ) {
 					$value .= ': ' . $file['filename'];
