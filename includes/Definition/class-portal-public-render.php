@@ -19,7 +19,7 @@ if ( ! class_exists( 'Portal_Public_Render' ) ) {
 		const MSG_DEADLINE        = 'The application deadline has passed.';
 		const MSG_CLOSED          = 'This portal is closed.';
 		const MSG_NOT_ACCEPTING   = 'This portal is not currently accepting applications.';
-		const MSG_RECEIPT_INVALID = 'This receipt link is invalid or has expired.';
+		const MSG_RECEIPT_INVALID = 'This receipt link is invalid or is no longer available.';
 
 		const ACCESS_EYEBROW            = 'Members only';
 		const ACCESS_HEADING_LOGIN      = 'Sign in to apply.';
@@ -217,7 +217,7 @@ if ( ! class_exists( 'Portal_Public_Render' ) ) {
 			if ( ! is_array( $record ) ) {
 				$missing = sprintf(
 					'<div class="dg-receipt" data-dg-receipt="missing"><p>%s</p></div>',
-					esc_html__( 'This receipt link is invalid or has expired.', 'dragongate-portals' )
+					esc_html__( self::MSG_RECEIPT_INVALID, 'dragongate-portals' )
 				);
 				return self::wrap_packet(
 					self::render_packet_head( get_the_title( $post_id ) ) . $missing
@@ -507,7 +507,7 @@ if ( ! class_exists( 'Portal_Public_Render' ) ) {
 						$seal_src = $logo;
 					}
 				}
-				$seal       = sprintf(
+				$seal = sprintf(
 					'<img class="dg-seal" src="%s" alt="" width="56" height="56" />',
 					esc_url( $seal_src )
 				);
@@ -718,7 +718,7 @@ if ( ! class_exists( 'Portal_Public_Render' ) ) {
 			if ( empty( $rows ) ) {
 				return '';
 			}
-			$html = '<section class="dg-applicant-packets" data-dg-applicant-packets aria-labelledby="dg-applicant-packets-title">';
+			$html  = '<section class="dg-applicant-packets" data-dg-applicant-packets aria-labelledby="dg-applicant-packets-title">';
 			$html .= '<h2 id="dg-applicant-packets-title">Your submissions for this portal</h2>';
 			$html .= '<ul>';
 			foreach ( $rows as $row ) {
@@ -847,8 +847,8 @@ if ( ! class_exists( 'Portal_Public_Render' ) ) {
 				true
 			);
 
-			$post_id   = (int) get_the_ID();
-			$anonymize = false;
+			$post_id    = (int) get_the_ID();
+			$anonymize  = false;
 			$definition = class_exists( 'Portal_Definition' )
 				? Portal_Definition::load_for_post( $post_id )
 				: null;

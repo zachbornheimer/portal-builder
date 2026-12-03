@@ -274,8 +274,8 @@ if ( ! class_exists( 'Portal_Submission_Pipeline' ) ) {
 		/**
 		 * Prefer staged tokens from POST (sub_{field}_staged) over raw $_FILES.
 		 *
-		 * @param array                  $post    $_POST-like map.
-		 * @param array                  $files   Normalized file meta.
+		 * @param array                   $post    $_POST-like map.
+		 * @param array                   $files   Normalized file meta.
 		 * @param Portal_Staged_File|null $staging Injectable staging owner.
 		 * @return array<string,array>
 		 */
@@ -447,10 +447,10 @@ if ( ! class_exists( 'Portal_Submission_Pipeline' ) ) {
 		 * @return self
 		 */
 		public static function for_artifacts( $artifact_dir, $files = null, $now_ms = null ) {
-			$files  = $files instanceof Portal_Files ? $files : new Portal_Files();
-			$sheets = new Portal_Sheet_Store( $artifact_dir, $files );
-			$drive  = new Portal_Drive_Store( $artifact_dir, $files );
-			$mailer = new Portal_Mailer( $artifact_dir, $files, $now_ms );
+			$files    = $files instanceof Portal_Files ? $files : new Portal_Files();
+			$sheets   = new Portal_Sheet_Store( $artifact_dir, $files );
+			$drive    = new Portal_Drive_Store( $artifact_dir, $files );
+			$mailer   = new Portal_Mailer( $artifact_dir, $files, $now_ms );
 			$pipeline = new self( $sheets, $drive, $mailer, $files );
 			return self::attach_default_log( $pipeline, $files, $artifact_dir );
 		}
@@ -491,8 +491,8 @@ if ( ! class_exists( 'Portal_Submission_Pipeline' ) ) {
 			if ( null === $file_store ) {
 				$file_store = Portal_Google_Store::file_store_from_options();
 			}
-			$google = new Portal_Google_Store( $file_store, $definition, $files );
-			$mailer = new Portal_Mailer( Portal_Test_Mode::artifact_dir(), $files, $now_ms );
+			$google   = new Portal_Google_Store( $file_store, $definition, $files );
+			$mailer   = new Portal_Mailer( Portal_Test_Mode::artifact_dir(), $files, $now_ms );
 			$pipeline = new self( $google, $google, $mailer, $files, $open_state );
 			return self::attach_default_log( $pipeline, $files, null );
 		}
@@ -622,8 +622,8 @@ if ( ! class_exists( 'Portal_Submission_Pipeline' ) ) {
 					if ( $decision->blocks_store() ) {
 						return $this->fail_anonymize( $portal_id, $submission_id, $dests, $decision, $to ? $to : '' );
 					}
-					$buffer = $decision->bytes;
-					$path   = $this->drive->store_file( $portal_id, $field_id, $buffer, $filename );
+					$buffer                   = $decision->bytes;
+					$path                     = $this->drive->store_file( $portal_id, $field_id, $buffer, $filename );
 					$drive_paths[ $field_id ] = $path;
 					$file_meta[ $field_id ]   = array(
 						'fieldId'  => $field_id,
@@ -677,10 +677,14 @@ if ( ! class_exists( 'Portal_Submission_Pipeline' ) ) {
 					);
 				}
 
-				$phase          = 'sheet';
-				$sheet_path     = $this->sheets->append_row( $portal_id, $row );
-				$dests['sheet'] = 'ok';
-				$tokens         = array(
+				if ( class_exists( 'Portal_Receipt' ) ) {
+					$receipt_url       = Portal_Receipt::url( $portal_id, $submission_id );
+					$row['receiptUrl'] = $receipt_url;
+				}
+				$phase              = 'sheet';
+				$sheet_path         = $this->sheets->append_row( $portal_id, $row );
+				$dests['sheet']     = 'ok';
+				$tokens             = array(
 					'application_id'    => $submission_id,
 					'applicant_name'    => $applicant,
 					'applicant_email'   => $to ? $to : '',
@@ -868,11 +872,11 @@ if ( ! class_exists( 'Portal_Submission_Pipeline' ) ) {
 		/**
 		 * Missing config is a validation error; fail-closed refuse is a dest failure.
 		 *
-		 * @param string                     $portal_id  Portal id.
-		 * @param string                     $app_id     Application id.
-		 * @param array<string,string>       $dests      Dest results.
-		 * @param Portal_Anonymize_Decision  $decision   Anonymize decision.
-		 * @param string                     $email      Applicant email.
+		 * @param string                    $portal_id  Portal id.
+		 * @param string                    $app_id     Application id.
+		 * @param array<string,string>      $dests      Dest results.
+		 * @param Portal_Anonymize_Decision $decision   Anonymize decision.
+		 * @param string                    $email      Applicant email.
 		 * @return WP_Error
 		 */
 		private function fail_anonymize( $portal_id, $app_id, array $dests, $decision, $email ) {
@@ -989,9 +993,9 @@ if ( ! class_exists( 'Portal_Submission_Pipeline' ) ) {
 		/**
 		 * Attach the default JSONL log (artifact dg-logs or uploads/dg-logs).
 		 *
-		 * @param self              $pipeline     Pipeline.
-		 * @param Portal_Files      $files        FS facade.
-		 * @param string|null       $artifact_dir Artifact root in test mode.
+		 * @param self         $pipeline     Pipeline.
+		 * @param Portal_Files $files        FS facade.
+		 * @param string|null  $artifact_dir Artifact root in test mode.
 		 * @return self
 		 */
 		private static function attach_default_log( $pipeline, $files, $artifact_dir ) {
@@ -1053,7 +1057,7 @@ if ( ! class_exists( 'Portal_Submission_Pipeline' ) ) {
 			if ( ! class_exists( 'Portal_Packet_Store' ) ) {
 				return;
 			}
-			$hash = class_exists( 'Portal_Submit_Log' )
+			$hash  = class_exists( 'Portal_Submit_Log' )
 				? Portal_Submit_Log::hash_email( $email )
 				: '';
 			$store = Portal_Packet_Store::for_uploads( $this->files );
