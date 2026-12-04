@@ -38,7 +38,7 @@ function renderControlNames(file) {
   } catch {
     throw new Error('renderer returned invalid JSON');
   }
-  if (rendered.ok !== true || typeof rendered.html !== 'string' || rendered.html === '' ||
+  if (!rendered || rendered.ok !== true || typeof rendered.html !== 'string' || rendered.html === '' ||
       !Array.isArray(rendered.controlNames) || !rendered.controlNames.every((name) => typeof name === 'string')) {
     throw new Error('renderer did not return a successful HTML control inventory');
   }

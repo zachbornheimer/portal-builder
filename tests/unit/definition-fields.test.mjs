@@ -31,6 +31,7 @@ function run(args, env = process.env) {
 }
 
 function succeeds(result, names) {
+  assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, '');
   assert.equal(result.stdout, names.length ? `${names.join('\n')}\n` : '');
@@ -133,7 +134,10 @@ for (const [name, value, diagnostic] of [
   });
 }
 
-test('unreadable definition fails without output', (t) => {
+test('unreadable definition fails without output', {
+  skip: process.getuid?.() === 0 || process.platform === 'win32'
+    ? 'POSIX file permissions must restrict the current user' : false,
+}, (t) => {
   const file = fixture(t, applicant);
   chmodSync(file, 0o000);
   fails(run([file]), `unreadable definition "${file}" (EACCES)`);
