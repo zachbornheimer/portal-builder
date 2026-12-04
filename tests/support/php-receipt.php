@@ -119,7 +119,7 @@ $op = isset( $argv[1] ) ? (string) $argv[1] : '';
 
 try {
 	$result = run_receipt_op( $op, array_slice( $argv, 2 ) );
-} catch ( Exception $e ) {
+} catch ( Throwable $e ) {
 	fwrite( STDERR, $e->getMessage() . "\n" );
 	exit( 1 );
 }

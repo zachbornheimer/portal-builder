@@ -432,7 +432,7 @@ function harness_artifact_pipeline( $artifact, $files, $now_ms, $sheets, $drive,
 function harness_run_process( $runner ) {
 	try {
 		return $runner();
-	} catch ( Exception $e ) {
+	} catch ( Throwable $e ) {
 		if ( class_exists( 'Portal_Submission_Pipeline' ) && method_exists( 'Portal_Submission_Pipeline', 'record_public_failure' ) ) {
 			Portal_Submission_Pipeline::record_public_failure( $e );
 		}

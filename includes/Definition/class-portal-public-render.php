@@ -691,12 +691,6 @@ if ( ! class_exists( 'Portal_Public_Render' ) ) {
 		}
 
 		/**
-		 * Turnstile widget when a site key is set.
-		 *
-		 * @param array $definition Definition.
-		 * @return string
-		 */
-		/**
 		 * Logged-in applicant: past packets for this portal + recall control.
 		 *
 		 * @param int $post_id Portal id.
