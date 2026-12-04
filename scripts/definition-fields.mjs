@@ -24,7 +24,10 @@ function renderControlNames(file) {
     encoding: 'utf8', timeout: 10_000, maxBuffer: 16 * 1024 * 1024,
   });
   if (result.error) {
-    throw new Error(`could not invoke PHP renderer (${result.error.code}); install PHP CLI with DOM and ensure php is on PATH`);
+    if (result.error.code === 'ENOENT') {
+      throw new Error('could not invoke PHP renderer (ENOENT); install PHP CLI with DOM and ensure php is on PATH');
+    }
+    throw new Error(`PHP renderer process failed (${result.error.code}): ${result.error.message}`);
   }
   if (result.status !== 0) {
     throw new Error(`renderer failed: ${result.stderr.trim() || `exit ${result.status}, signal ${result.signal}`}`);

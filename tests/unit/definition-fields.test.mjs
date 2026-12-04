@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -132,6 +132,20 @@ for (const [name, value, diagnostic] of [
     fails(run([fixture(t, value)]), `renderer failed: ${diagnostic}`);
   });
 }
+
+test('unreadable definition fails without output', (t) => {
+  const file = fixture(t, applicant);
+  chmodSync(file, 0o000);
+  fails(run([file]), `unreadable definition "${file}" (EACCES)`);
+});
+
+test('PHP execution errors report the process cause, not missing installation', (t) => {
+  const file = fixture(t, applicant);
+  const dir = path.dirname(file);
+  writeFileSync(path.join(dir, 'php'), 'not executable');
+  fails(run([file], { ...process.env, PATH: dir }),
+    'PHP renderer process failed (EACCES): spawnSync php EACCES');
+});
 
 test('unavailable PHP fails without an empty-success inventory', (t) => {
   const dir = path.dirname(fixture(t, applicant));
