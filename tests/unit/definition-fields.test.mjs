@@ -143,7 +143,10 @@ test('unreadable definition fails without output', {
   fails(run([file]), `unreadable definition "${file}" (EACCES)`);
 });
 
-test('PHP execution errors report the process cause, not missing installation', (t) => {
+test('PHP execution errors report the process cause, not missing installation', {
+  skip: process.platform === 'win32'
+    ? 'non-executable PATH entries do not yield EACCES on Windows' : false,
+}, (t) => {
   const file = fixture(t, applicant);
   const dir = path.dirname(file);
   writeFileSync(path.join(dir, 'php'), 'not executable');
