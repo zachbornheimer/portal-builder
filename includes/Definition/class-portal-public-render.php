@@ -874,7 +874,7 @@ if ( ! class_exists( 'Portal_Public_Render' ) ) {
 					$post_id,
 					static function ( $rel ) use ( $plugin_dir ) {
 						$path = $plugin_dir . '/' . $rel;
-						return is_readable( $path ) ? (string) filemtime( $path ) : DG_VERSION;
+						return self::asset_version( $path );
 					}
 				);
 			}

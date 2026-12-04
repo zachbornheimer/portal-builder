@@ -31,8 +31,8 @@ if ( ! class_exists( 'Portal_Mailer' ) ) {
 		const OPTION_BODY              = 'dg_receipt_body';
 		const OPTION_OPERATOR_EMAIL    = 'dg_operator_notify_email';
 		// CLI / test-mode fallback when WordPress options are absent.
-		const TEST_OPERATOR_EMAIL      = 'operator@example.com';
-		const HTML_CONTENT_TYPE        = 'Content-Type: text/html; charset=UTF-8';
+		const TEST_OPERATOR_EMAIL = 'operator@example.com';
+		const HTML_CONTENT_TYPE   = 'Content-Type: text/html; charset=UTF-8';
 
 		/** @var Portal_Files */
 		private $files;
@@ -126,6 +126,30 @@ if ( ! class_exists( 'Portal_Mailer' ) ) {
 			} catch ( Exception $e ) {
 				$message['error'] = $e->getMessage();
 				return $this->capture( $message );
+			}
+		}
+		/**
+		 * Deliver one message; a thrown transport failure is captured on the payload
+		 * instead of reaching the submit caller. Returns the capture path or ''.
+		 *
+		 * @param array<string,mixed> $message  Mailer payload.
+		 * @param bool                $operator True for operator notify.
+		 * @return string
+		 */
+		public function deliver_or_capture( array $message, $operator = false ) {
+			try {
+				$path = $operator
+					? $this->send_operator_notify( $message )
+					: $this->send( $message );
+				return is_string( $path ) ? $path : '';
+			} catch ( Exception $e ) {
+				try {
+					$message['error'] = $e->getMessage();
+					$path             = $this->capture( $message );
+					return is_string( $path ) ? $path : '';
+				} catch ( Exception $ignored ) {
+					return '';
+				}
 			}
 		}
 

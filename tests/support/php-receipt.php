@@ -252,7 +252,7 @@ function run_receipt_op( $op, array $args ) {
 		if ( ! method_exists( 'Portal_Mailer', 'interpolate' ) ) {
 			throw new Exception( 'missing Portal_Mailer::interpolate' );
 		}
-		$template = load_json_value( isset( $args[0] ) ? $args[0] : '', 'template' );
+		$template = load_json_file( isset( $args[0] ) ? $args[0] : '', 'template' );
 		$tokens   = load_json_object( isset( $args[1] ) ? $args[1] : '', 'tokens' );
 		if ( is_array( $template ) && isset( $template['template'] ) ) {
 			$template = $template['template'];
@@ -326,14 +326,6 @@ function load_json_object( $path, $label ) {
 	return $data;
 }
 
-/**
- * @param string $path  Path.
- * @param string $label Error label.
- * @return mixed
- */
-function load_json_value( $path, $label ) {
-	return load_json_file( $path, $label );
-}
 
 /**
  * @param string $path  Path.

@@ -37,7 +37,7 @@ function runReceipt(args, envOverride = {}) {
 }
 
 function parseJson(text) {
-  const start = text.indexOf("{") === -1 ? text.indexOf("[") : text.indexOf("{");
+  const start = text.search(/[{[]/);
   assert.notEqual(start, -1, `no JSON in: ${text}`);
   return JSON.parse(text.slice(start));
 }

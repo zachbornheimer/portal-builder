@@ -261,7 +261,7 @@ function prove_google( array $opts, array $env, $ids_path, $root ) {
 		),
 	);
 
-	$pipeline = Portal_Submission_Pipeline::for_live( $definition, null, null, $store );
+	$pipeline = Portal_Submission_Composition::for_live( $definition, null, null, $store );
 	$result   = $pipeline->process( 'prove-live', $definition, $values, $files );
 	if ( is_wp_error( $result ) ) {
 		echo 'FAIL: pipeline ' . $result->get_error_code() . ': ' . $result->get_error_message() . "\n";
@@ -538,7 +538,7 @@ function prove_cfs( $store, array $opts, array $ids, $root ) {
 			'type'     => 'audio/mpeg',
 		),
 	);
-	$pipeline    = Portal_Submission_Pipeline::for_live( $definition, null, null, $store );
+	$pipeline    = Portal_Submission_Composition::for_live( $definition, null, null, $store );
 	$score_res   = $pipeline->process( 'cfs-scores', $definition, $scores['values'], $score_files );
 	if ( is_wp_error( $score_res ) ) {
 		echo 'FAIL: cfs scores ' . $score_res->get_error_code() . ': ' . $score_res->get_error_message() . "\n";

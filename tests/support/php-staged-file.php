@@ -487,7 +487,7 @@ if ( 'pipeline' === $entry ) {
 		$values['sub_anonymize_ack'] = '1';
 	}
 
-	$files = Portal_Submission_Pipeline::apply_staged_tokens( $values, array(), $staging );
+	$files = Portal_Submission_Uploads::with_staged_tokens( $values, array(), $staging );
 
 	$sheets = new Portal_Sheet_Store( $artifact, $files_facade );
 	$drive  = new Portal_Drive_Store( $artifact, $files_facade );
