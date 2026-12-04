@@ -68,6 +68,10 @@ fi
 description = "Unit tests (no LocalWP)"
 run = "node --test 'tests/unit/**/*.test.mjs'"
 
+[tasks."test:definition-fields"]
+description = "Inventory rendered control names offline (all branches, not persistence); --help for limits"
+run = "node scripts/definition-fields.mjs"
+
 [tasks.scan]
 description = "Secrets scan of tracked git history when gitleaks is available"
 run = """
