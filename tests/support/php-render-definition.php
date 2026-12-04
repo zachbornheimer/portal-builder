@@ -40,6 +40,7 @@ if ( is_readable( $legal_file ) ) {
 }
 
 $path = $argv[1] ?? '';
+$inventory = '--control-names' === ( $argv[2] ?? '' );
 if ( ! is_readable( $path ) ) {
 	fwrite( STDERR, "unreadable $path\n" );
 	exit( 2 );
@@ -47,7 +48,7 @@ if ( ! is_readable( $path ) ) {
 $raw     = file_get_contents( $path );
 $payload = json_decode( $raw, true );
 if (
-	is_array( $payload )
+	! $inventory && is_array( $payload )
 	&& isset( $payload['definition'] )
 	&& is_array( $payload['definition'] )
 	&& array_key_exists( 'legalDisclaimers', $payload )
@@ -94,5 +95,27 @@ $out = array(
 		'score_staged_name'  => false !== strpos( $html, 'name="sub_score_staged"' ),
 	),
 );
+if ( $inventory ) {
+	if ( ! class_exists( 'DOMDocument' ) ) {
+		fwrite( STDERR, "control inventory requires PHP DOM; install the PHP XML/DOM extension\n" );
+		exit( 1 );
+	}
+	// Parse elements, never text, comments, template source, or branch visibility.
+	$document = new DOMDocument();
+	$previous_errors = libxml_use_internal_errors( true );
+	$loaded = $document->loadHTML( '<?xml encoding="UTF-8">' . $html, LIBXML_NONET );
+	libxml_clear_errors();
+	libxml_use_internal_errors( $previous_errors );
+	if ( ! $loaded ) {
+		fwrite( STDERR, "could not parse rendered HTML\n" );
+		exit( 1 );
+	}
+	$xpath = new DOMXPath( $document );
+	$names = array();
+	foreach ( $xpath->query( '//input[@name] | //select[@name] | //textarea[@name]' ) as $control ) {
+		$names[] = $control->getAttribute( 'name' );
+	}
+	$out['controlNames'] = array_values( array_unique( $names ) );
+}
 echo json_encode( $out, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) . "\n";
 exit( 0 );
