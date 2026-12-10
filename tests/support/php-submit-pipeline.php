@@ -1,6 +1,6 @@
 <?php
 /**
- * CLI scenario runner: one definition submit into mock Sheet / Drive / Mail
+ * CLI scenario runner: runs one definition submit against mock Sheet / Drive / Mail
  * artifacts, printing one JSON result.
  *
  * Usage:

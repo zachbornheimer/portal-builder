@@ -1,7 +1,7 @@
 <?php
 /**
- * Definition-based submission request boundary: admits one request, builds the
- * use case input, and keeps the public form's last outcome.
+ * Definition-based submission request boundary: admits one request, builds
+ * the use case input, and keeps the public form's last outcome.
  *
  * Rendering, upload parsing, adapter selection and the effectful submit are
  * owned by Portal_Submission_Presenter, Portal_Submission_Uploads,

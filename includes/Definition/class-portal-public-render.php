@@ -1,6 +1,6 @@
 <?php
 /**
- * Public portal content: definition-first form render + closed/preview gate.
+ * Public portal content: definition-first form render plus closed/preview gate.
  *
  * @package DragonGate
  */

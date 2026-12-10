@@ -1,5 +1,5 @@
 /**
- * Receipt URL carries only app id + HMAC. Mailer interpolates closed tokens.
+ * Receipt URL carries only app id + HMAC; the mailer interpolates closed tokens only.
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

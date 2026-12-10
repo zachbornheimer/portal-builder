@@ -108,10 +108,6 @@ require_once $repo_root . '/includes/Submission/class-portal-files.php';
 require_once $repo_root . '/includes/Submission/class-portal-test-mode.php';
 require_once $repo_root . '/includes/Submission/class-portal-mailer.php';
 $receipt_file = $repo_root . '/includes/Submission/class-portal-receipt.php';
-if ( ! is_readable( $receipt_file ) ) {
-	fwrite( STDERR, "missing Portal_Receipt\n" );
-	exit( 1 );
-}
 require_once $receipt_file;
 require_once $repo_root . '/includes/Definition/class-portal-public-render.php';
 
@@ -196,9 +192,6 @@ function run_receipt_op( $op, array $args ) {
 		return array( 'rejected' => false );
 	}
 	if ( 'url' === $op ) {
-		if ( ! class_exists( 'Portal_Receipt' ) || ! method_exists( 'Portal_Receipt', 'url' ) ) {
-			throw new Exception( 'missing Portal_Receipt::url' );
-		}
 		$portal_id = isset( $args[0] ) ? $args[0] : '25657';
 		$app_id    = isset( $args[1] ) ? $args[1] : 'dg_test_app';
 		return array(
@@ -207,9 +200,6 @@ function run_receipt_op( $op, array $args ) {
 		);
 	}
 	if ( 'load' === $op ) {
-		if ( ! class_exists( 'Portal_Receipt' ) || ! method_exists( 'Portal_Receipt', 'load' ) ) {
-			throw new Exception( 'missing Portal_Receipt::load' );
-		}
 		$app_id = isset( $args[0] ) ? (string) $args[0] : 'dg_test_app';
 		$token  = isset( $args[1] ) ? (string) $args[1] : '';
 		store_sample_receipt( $app_id );
@@ -223,9 +213,6 @@ function run_receipt_op( $op, array $args ) {
 		);
 	}
 	if ( 'render' === $op ) {
-		if ( ! method_exists( 'Portal_Public_Render', 'render_receipt_view' ) ) {
-			throw new Exception( 'missing render_receipt_view' );
-		}
 		$app_id = isset( $args[0] ) ? (string) $args[0] : 'dg_test_app';
 		$token  = isset( $args[1] ) ? (string) $args[1] : '';
 		$name   = isset( $args[2] ) ? (string) $args[2] : 'Alice Secret';
@@ -249,9 +236,6 @@ function run_receipt_op( $op, array $args ) {
 		);
 	}
 	if ( 'interpolate' === $op ) {
-		if ( ! method_exists( 'Portal_Mailer', 'interpolate' ) ) {
-			throw new Exception( 'missing Portal_Mailer::interpolate' );
-		}
 		$template = load_json_file( isset( $args[0] ) ? $args[0] : '', 'template' );
 		$tokens   = load_json_object( isset( $args[1] ) ? $args[1] : '', 'tokens' );
 		if ( is_array( $template ) && isset( $template['template'] ) ) {
@@ -263,9 +247,6 @@ function run_receipt_op( $op, array $args ) {
 		);
 	}
 	if ( 'send' === $op ) {
-		if ( ! method_exists( 'Portal_Mailer', 'send' ) ) {
-			throw new Exception( 'missing Portal_Mailer::send' );
-		}
 		$message  = load_json_object( isset( $args[0] ) ? $args[0] : '', 'message' );
 		$artifact = isset( $args[1] ) ? (string) $args[1] : '';
 		if ( '' === $artifact ) {
