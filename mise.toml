@@ -73,20 +73,20 @@ description = "Inventory rendered control names offline (all branches, not persi
 run = "node scripts/definition-fields.mjs"
 
 [tasks.scan]
-description = "Secrets scan of tracked git history when gitleaks is available"
+description = "Secrets scan of tracked git history when betterleaks is available"
 run = """
 #!/usr/bin/env bash
 set -euo pipefail
-if command -v gitleaks >/dev/null 2>&1; then
-  # Git mode scans tracked history only. `--no-git` also scanned gitignored vendor/ and
+if command -v betterleaks >/dev/null 2>&1; then
+  # Git mode scans tracked history only. `fs .` also scans gitignored vendor/ and
   # tests/.artifacts, which reported 134 false positives from vendored test keys and fixtures.
-  gitleaks git --redact --no-banner .
+  betterleaks git --redact --no-banner --validate=false --analyze=false --ignore-file .betterleaksignore .
   # vendor-prefixed/ is untracked build output but ships in the release zip, so scan it too.
   if [ -d vendor-prefixed ]; then
-    gitleaks dir vendor-prefixed --redact --no-banner
+    betterleaks fs --redact --no-banner --validate=false --analyze=false --ignore-file .betterleaksignore vendor-prefixed
   fi
 else
-  echo 'gitleaks not installed; skip'
+  echo 'betterleaks not installed; skip'
 fi
 """
 

@@ -1,0 +1,9 @@
+# False positive secret values (SHA-256), not credentials:
+# - .phpcs-cache: PHPCS cache file hash from the initial commit (history only).
+# - vendor/phpmailer/phpmailer/README.md: example SMTP password in the vendored README (history only).
+# - tests/unit/definition-validate.test.mjs: test fixture API key (anon_test_fixture_key).
+# - tests/unit/receipt.test.mjs: example userinfo URL in the malicious-URL test fixture.
+1becf2c16aa87692aadcbaa1f6233b49e0020acd10987b03988692d0cecbffcf
+2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b
+a533e0f5154d452a84a57fedfd79d20474e2c31da848a5756ee31390042c15f2
+d74ff0ee8da3b9806b18c877dbf29bbde50b5bd8e4dad7a3a725000feb82e8f1
