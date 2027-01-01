@@ -50,6 +50,7 @@ Thumbs.db
 !.gitmodules
 !.gitignore
 !.gitattributes
+!.betterleaksignore
 !.github
 !/mise.toml
 !site/.gitignore
