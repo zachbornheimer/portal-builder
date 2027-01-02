@@ -1453,6 +1453,49 @@ export function isFileField(field) {
 
 /** Drive card for applicant material a blind panel must not see (PHP owns enforcement). */
 export const PRIVATE_DRIVE_NAME = "Applicant Records";
+
+/** The private card. The first Drive card is the panel's, whatever it is called. */
+export function privateDrive(mapping) {
+  return ensureMapping(mapping).drive.slice(1).find((d) => d.name === PRIVATE_DRIVE_NAME);
+}
+
+/** Why a blind bio upload would be refused, or "" (PHP private_bio_folders enforces it). */
+export function privateFolderProblem(mapping, fields) {
+  const { drive, fieldDest } = ensureMapping(mapping);
+  if (drive[0].name === PRIVATE_DRIVE_NAME) {
+    return `Rename the submissions folder: “${PRIVATE_DRIVE_NAME}” is reserved for private bios. Bio uploads are refused until then.`;
+  }
+  const records = privateDrive(mapping);
+  if (!records?.folderId) return "Not set — paste a folder URL. Bio uploads are refused until then.";
+  const bios = new Set(fields.filter((f) => f.type === "bio_file").map((f) => f.id));
+  const panel = new Set([
+    drive[0].name,
+    ...Object.entries(fieldDest).filter(([id]) => !bios.has(id)).map(([, dest]) => parseDestParts(dest).drive),
+  ]);
+  const shared = drive.some((d) =>
+    panel.has(d.name) && (d.name === records.name || parseFolderId(d.folderId) === parseFolderId(records.folderId))
+  );
+  return shared ? "This is a folder panelist files go to. Bio uploads are refused until it is a separate folder." : "";
+}
+
+/**
+ * A blind definition with every bio moved off the panel folder and non-Housekeeping
+ * sheets, so the wizard shows and saves what PHP will keep. Others are returned as is.
+ */
+export function keepBiosPrivate(definition, siteDefaults = {}) {
+  if (!(definition?.options?.anonymize ?? siteDefaults.anonymize)) return definition;
+  const mapping = ensureMapping(definition.mapping);
+  const fieldDest = { ...mapping.fieldDest };
+  for (const field of flattenMappableFields(definition.fields || [])) {
+    if (field.type !== "bio_file" || !fieldDest[field.id]) continue;
+    const { sheets, drive } = parseDestParts(fieldDest[field.id]);
+    fieldDest[field.id] = encodeDestParts({
+      drive: drive === mapping.drive[0].name ? PRIVATE_DRIVE_NAME : drive,
+      sheets: sheets.filter((s) => s.name === mapping.sheets[0].name || s.name === "Housekeeping"),
+    });
+  }
+  return { ...definition, mapping: { ...definition.mapping, fieldDest } };
+}
 /**
  * @param {Field} field
  * @param {object} [mapping]

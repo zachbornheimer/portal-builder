@@ -10,12 +10,15 @@ import {
   ensureMapping,
   flattenMappableFields,
   isFileField,
+  keepBiosPrivate,
   mappingSummaryNames,
   parseDestParts,
   parseFolderId,
   parseSpreadsheetId,
   pillForType,
   PRIVATE_DRIVE_NAME,
+  privateDrive,
+  privateFolderProblem,
   removeSheet,
   renameSheetInDests,
   toggleDriveDest,
@@ -42,7 +45,7 @@ const blind = $derived(
   Boolean(definition?.options?.anonymize ?? siteDefaults.anonymize),
 );
 const recordsDrive = $derived(
-  mapping.drive.find((d) => d.name === PRIVATE_DRIVE_NAME) || {
+  privateDrive(mapping) || {
     id: "drive-records",
     name: PRIVATE_DRIVE_NAME,
     folderId: "",
@@ -54,15 +57,17 @@ const driveFor = (f) => (isPrivate(f) ? recordsDrive : destDrive);
 /** @param {string} folderId */
 function updateRecordsFolder(folderId) {
   const next = ensureMapping(definition.mapping);
-  const rest = next.drive.filter((d) => d.name !== PRIVATE_DRIVE_NAME);
+  const rest = next.drive.filter((d, i) =>
+    i === 0 || d.name !== PRIVATE_DRIVE_NAME
+  );
   writeMapping({ ...next, drive: [...rest, { ...recordsDrive, folderId }] });
 }
 
 const destMap = $derived(
-  mapping.fieldDest && typeof mapping.fieldDest === "object"
-    ? mapping.fieldDest
-    : {},
+  keepBiosPrivate({ ...definition, mapping }, siteDefaults).mapping.fieldDest,
 );
+const folderProblem = $derived(privateFolderProblem(mapping, fields));
+const hasPrivate = $derived(fields.some(isPrivate));
 
 /**
  * @param {object} next
@@ -169,7 +174,14 @@ function canRemoveSheet(sheet) {
   return sheet.role !== "housekeeping" && sheet.role !== "adjudicator";
 }
 
-const unmapped = $derived(fields.filter((f) => !currentDest(f)));
+/** A blind bio headed for Drive is not mapped until its private folder works. */
+function isMapped(f) {
+  const dest = currentDest(f);
+  return Boolean(dest)
+    && !(isPrivate(f) && folderProblem && parseDestParts(dest).drive);
+}
+
+const unmapped = $derived(fields.filter((f) => !isMapped(f)));
 
 /**
  * @param {object} sheet
@@ -276,22 +288,32 @@ const FOLDER_OPEN_PREFIX = "https://drive.google.com/drive/folders/";
       {/if}
     </div>
   {/if}
+  {#if hasPrivate}
+    <div class="dg-dest-card cardish">
+      <p class="dg-dest-card-kicker">
+        Private Drive folder (bios; do not share with panelists)
+      </p>
+      <Field
+        id="dg-dest-records-id"
+        label={PRIVATE_DRIVE_NAME}
+        placeholder="Paste a Drive folder URL or id"
+        value={recordsDrive.folderId}
+        oninput={(e) => updateRecordsFolder(acceptFolderInput(e.currentTarget.value))}
+      />
+      {#if folderProblem}
+        <p class="dg-dest-status" role="status">{folderProblem}</p>
+      {:else}
+        <p class="dg-dest-status dg-dest-status--set">
+          <a
+            href={`${FOLDER_OPEN_PREFIX}${parseFolderId(recordsDrive.folderId)}`}
+            target="_blank"
+            rel="noopener"
+          >Open folder</a>
+        </p>
+      {/if}
+    </div>
+  {/if}
 </div>
-
-{#if fields.some(isPrivate)}
-  <div class="dg-dest-card cardish">
-    <p class="dg-dest-card-kicker">
-      Private Drive folder (bios; do not share with panelists)
-    </p>
-    <Field
-      id="dg-dest-records-id"
-      label={PRIVATE_DRIVE_NAME}
-      placeholder="Paste a Drive folder URL or id"
-      value={recordsDrive.folderId}
-      oninput={(e) => updateRecordsFolder(acceptFolderInput(e.currentTarget.value))}
-    />
-  </div>
-{/if}
 <div class="dg-map-toolbar">
   <button
     type="button"
@@ -302,8 +324,9 @@ const FOLDER_OPEN_PREFIX = "https://drive.google.com/drive/folders/";
   </button>
   <span class="dg-field-help">
     Sheet: <strong>{summary.sheets}</strong> · Drive: <strong>{
-      summary.drive
+      hasPrivate ? destDrive.name : summary.drive
     }</strong>
+    {#if hasPrivate}· Bios: <strong>{PRIVATE_DRIVE_NAME}</strong>{/if}
   </span>
 </div>
 
@@ -317,7 +340,7 @@ const FOLDER_OPEN_PREFIX = "https://drive.google.com/drive/folders/";
       <span>Destination</span>
     </div>
     {#each fields as f (f.id)}
-      {@const mapped = Boolean(currentDest(f))}
+      {@const mapped = isMapped(f)}
       <div
         class="dg-map-row"
         class:dg-map-row--warn={!mapped}

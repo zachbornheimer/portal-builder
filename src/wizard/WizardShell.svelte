@@ -12,6 +12,7 @@ import {
   DEFAULT_TIMEZONE,
   dualWritePublish,
   flattenMappableFields,
+  keepBiosPrivate,
   normalizeLoaded,
   planDefinitionLoad,
 } from "./definitionModel.js";
@@ -222,14 +223,14 @@ async function persist(opts = {}) {
       typeof siteDefaults?.timezone === "string" && siteDefaults.timezone
         ? siteDefaults.timezone
         : DEFAULT_TIMEZONE;
-    const toSave = {
+    const toSave = keepBiosPrivate({
       ...definition,
       publish: applyLaunchDefault(
         definition.publish,
         new Date(),
         inheritedTimezone,
       ),
-    };
+    }, siteDefaults);
     definition = toSave;
     const postUpdate = {
       wpRestRoot: wpRestRoot || "/wp-json/",
