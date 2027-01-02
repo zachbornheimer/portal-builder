@@ -1451,11 +1451,13 @@ export function isFileField(field) {
   return type.includes("file") || type.endsWith("_file");
 }
 
+/** Drive card for applicant material a blind panel must not see (PHP owns enforcement). */
+export const PRIVATE_DRIVE_NAME = "Applicant Records";
 /**
  * @param {Field} field
  * @param {object} [mapping]
  */
-export function defaultFieldDest(field, mapping) {
+export function defaultFieldDest(field, mapping, blind = false) {
   const ensured = ensureMapping(mapping);
   const house = ensured.sheets.find((s) => s.role === SHEET_ROLE_HOUSEKEEPING)
     || ensured.sheets[0];
@@ -1476,7 +1478,7 @@ export function defaultFieldDest(field, mapping) {
     return `drive:${driveName}|sheet:${sheetName}:Rec Link`;
   }
   if (field.type === "bio_file") {
-    return `drive:${driveName}|sheet:${sheetName}:Bio Link`;
+    return `drive:${blind ? PRIVATE_DRIVE_NAME : driveName}|sheet:${sheetName}:Bio Link`;
   }
   if (field.type === "applicant_pack") {
     return `sheet:${sheetName}:Applicant`;

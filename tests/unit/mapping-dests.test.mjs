@@ -302,3 +302,9 @@ test("missing optional applicant values produce empty mapped cells without chang
     { Affiliation: "", "Postal code": "0" },
   );
 });
+
+test("a blind portal defaults the bio away from the panel folder and sheet", () => {
+  const bio = { id: "bio", type: "bio_file", label: "Bio" };
+  assert.equal(defaultFieldDest(bio, undefined, true), "drive:Applicant Records|sheet:Housekeeping:Bio Link");
+  assert.equal(defaultFieldDest(bio, undefined), "drive:Submissions|sheet:Housekeeping:Bio Link");
+});

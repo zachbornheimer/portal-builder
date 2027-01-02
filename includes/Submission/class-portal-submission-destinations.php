@@ -5,6 +5,9 @@
  * @package DragonGate
  */
 
+if ( ! class_exists( 'Portal_Site_Defaults' ) ) {
+	require_once dirname( __DIR__ ) . '/Definition/class-portal-site-defaults.php';
+}
 if ( ! class_exists( 'Portal_Submission_Destinations' ) ) {
 
 	/**
@@ -25,6 +28,150 @@ if ( ! class_exists( 'Portal_Submission_Destinations' ) ) {
 
 		const SCRATCH_SPREADSHEET_ID = 'dg_test_scratch_sheet';
 		const SCRATCH_FOLDER_ID      = 'dg_test_scratch_folder';
+
+		/** Drive card for applicant material a blind panel must not see. */
+		const PRIVATE_FOLDER_NAME = 'Applicant Records';
+
+		/**
+		 * On a blind (anonymized) definition, move every bio_file off panel
+		 * destinations: panel Drive folders and every sheet except Housekeeping.
+		 * Non-blind definitions are returned unchanged.
+		 *
+		 * @param array $definition Definition with real (not test-mode) ids.
+		 * @return array
+		 */
+		public static function keep_bios_from_panel( array $definition ) {
+			foreach ( self::blind_bio_ids( $definition ) as $id ) {
+				if ( ! isset( $definition['mapping']['fieldDest'][ $id ] ) ) {
+					continue;
+				}
+				$parsed = self::parse( $definition['mapping']['fieldDest'][ $id ] );
+				$parts  = array();
+				if ( $parsed['drive'] ) {
+					$names = self::non_panel_folders( $definition, $parsed['drive'] );
+					foreach ( $names ? $names : array( self::PRIVATE_FOLDER_NAME ) as $name ) {
+						$parts[] = self::DRIVE_PREFIX . $name;
+					}
+				}
+				foreach ( $parsed['sheets'] as $target ) {
+					if ( self::sheet_name_is_private( $definition, $target['name'] ) ) {
+						$parts[] = self::SHEET_PREFIX . $target['name'] . ':' . $target['column'];
+					}
+				}
+				$definition['mapping']['fieldDest'][ $id ] = implode( '|', $parts );
+			}
+			return $definition;
+		}
+
+		/**
+		 * Folders each blind bio may be written to: configured and non-panel.
+		 * An empty list means the write must be refused.
+		 *
+		 * @param array $definition Output of keep_bios_from_panel().
+		 * @return array<string,string[]> Field id => Drive card names.
+		 */
+		public static function private_bio_folders( array $definition ) {
+			$out = array();
+			foreach ( self::blind_bio_ids( $definition ) as $id ) {
+				$mapping    = isset( $definition['mapping'] ) && is_array( $definition['mapping'] ) ? $definition['mapping'] : array();
+				$names      = self::drive_names_for_field( isset( $mapping['fieldDest'] ) ? (array) $mapping['fieldDest'] : array(), $id );
+				$out[ $id ] = array();
+				foreach ( self::non_panel_folders( $definition, $names ) as $name ) {
+					if ( '' !== self::folder_id_for_name( $mapping, $name ) ) {
+						$out[ $id ][] = $name;
+					}
+				}
+			}
+			return $out;
+		}
+
+		/**
+		 * @param array $definition Definition.
+		 * @return string[] bio_file ids when anonymize resolves on, else none.
+		 */
+		private static function blind_bio_ids( array $definition ) {
+			$resolved = Portal_Site_Defaults::resolve_for_site( $definition );
+			if ( empty( $resolved['anonymize'] ) ) {
+				return array();
+			}
+			$ids = array();
+			self::walk_fields(
+				isset( $definition['fields'] ) && is_array( $definition['fields'] ) ? $definition['fields'] : array(),
+				static function ( $field ) use ( &$ids ) {
+					if ( 'bio_file' === ( $field['type'] ?? '' ) && ! empty( $field['id'] ) ) {
+						$ids[] = (string) $field['id'];
+					}
+				}
+			);
+			return $ids;
+		}
+
+		/**
+		 * Panel folders are the first (default submissions) card and any card
+		 * that receives a non-bio field, compared by name and by folderId.
+		 *
+		 * @param array    $definition Definition.
+		 * @param string[] $names      Candidate Drive card names.
+		 * @return string[]
+		 */
+		private static function non_panel_folders( array $definition, array $names ) {
+			$mapping = isset( $definition['mapping'] ) && is_array( $definition['mapping'] ) ? $definition['mapping'] : array();
+			$bios    = self::blind_bio_ids( $definition );
+			$panel   = isset( $mapping['drive'][0]['name'] ) ? array( (string) $mapping['drive'][0]['name'] ) : array();
+			foreach ( isset( $mapping['fieldDest'] ) ? (array) $mapping['fieldDest'] : array() as $id => $dest ) {
+				if ( ! in_array( (string) $id, $bios, true ) ) {
+					$panel = array_merge( $panel, self::parse( $dest )['drive'] );
+				}
+			}
+			$panel_ids = array();
+			foreach ( $panel as $name ) {
+				$panel_ids[] = self::folder_id_for_name( $mapping, $name );
+			}
+			$panel_ids = array_filter( $panel_ids );
+			return array_values(
+				array_filter(
+					$names,
+					static function ( $name ) use ( $mapping, $panel, $panel_ids ) {
+						return ! in_array( $name, $panel, true )
+							&& ! in_array( Portal_Submission_Destinations::folder_id_for_name( $mapping, $name ), $panel_ids, true );
+					}
+				)
+			);
+		}
+
+		/**
+		 * True when no card the token writes to can be seen by the panel: only
+		 * Housekeeping cards that share no spreadsheet with another card.
+		 *
+		 * @param array  $definition Definition.
+		 * @param string $dest_name  Sheet name in the dest token.
+		 * @return bool
+		 */
+		private static function sheet_name_is_private( array $definition, $dest_name ) {
+			$sheets    = isset( $definition['mapping']['sheets'] ) && is_array( $definition['mapping']['sheets'] )
+				? $definition['mapping']['sheets']
+				: array();
+			$panel_ids = array();
+			$targets   = array();
+			foreach ( $sheets as $sheet ) {
+				$name  = (string) ( $sheet['name'] ?? '' );
+				$role  = (string) ( $sheet['role'] ?? '' );
+				$house = 'housekeeping' === $role || ( '' === $role && 'Housekeeping' === $name );
+				if ( ! $house ) {
+					$panel_ids[] = (string) ( $sheet['spreadsheetId'] ?? '' );
+				}
+				if ( self::dest_targets_sheet( $dest_name, $name, $definition ) ) {
+					$targets[] = array( $house, (string) ( $sheet['spreadsheetId'] ?? '' ) );
+				}
+			}
+			foreach ( $targets as list( $house, $id ) ) {
+				if ( ! $house || ( '' !== $id && in_array( $id, $panel_ids, true ) ) ) {
+					return false;
+				}
+			}
+			// A token that matches no card writes nowhere; keep the wizard default.
+			return ! empty( $targets ) || 'Adjudicator' !== $dest_name;
+		}
 
 		/**
 		 * Mapping dest IDs the write ports may use. testMode replaces production IDs.

@@ -63,6 +63,13 @@ if ( ! class_exists( 'Portal_Google_Store' ) ) {
 		private $last_folder_id = '';
 
 		/**
+		 * Blind bio field id => Drive cards it may be written to.
+		 *
+		 * @var array<string,string[]>
+		 */
+		private $private_bio = array();
+
+		/**
 		 * Construct the Google Store adapter.
 		 *
 		 * @param object            $file_store Injected FileStore.
@@ -71,10 +78,11 @@ if ( ! class_exists( 'Portal_Google_Store' ) ) {
 		 */
 		public function __construct( $file_store, array $definition, $files = null ) {
 			$this->file_store = $file_store;
-			$this->definition = class_exists( 'Portal_Submission_Destinations' )
-				? Portal_Submission_Destinations::route_for_submit( $definition )
-				: $definition;
-			$this->files      = $files instanceof Portal_Files ? $files : new Portal_Files();
+			$safe             = Portal_Submission_Destinations::keep_bios_from_panel( $definition );
+			// Decided on real ids: test mode routes every folder to one scratch id.
+			$this->private_bio = Portal_Submission_Destinations::private_bio_folders( $safe );
+			$this->definition  = Portal_Submission_Destinations::route_for_submit( $safe );
+			$this->files       = $files instanceof Portal_Files ? $files : new Portal_Files();
 		}
 
 		/**
@@ -172,8 +180,15 @@ if ( ! class_exists( 'Portal_Google_Store' ) ) {
 				? $mapping['fieldDest']
 				: array();
 			$names      = Portal_Submission_Destinations::drive_names_for_field( $field_dest, $field_id );
+			$private    = isset( $this->private_bio[ $field_id ] );
 			if ( empty( $names ) ) {
 				return '';
+			}
+			if ( $private ) {
+				$names = $this->private_bio[ $field_id ];
+				if ( empty( $names ) ) {
+					throw new RuntimeException( 'Blind portal: the bio upload needs a private "Applicant Records" Drive folder.' );
+				}
 			}
 
 			$app_id    = '' !== $this->submission_id ? $this->submission_id : (string) $portal_id;
@@ -187,8 +202,11 @@ if ( ! class_exists( 'Portal_Google_Store' ) ) {
 				if ( '' === $folder_id ) {
 					continue;
 				}
-				$sub                  = $this->ensure_subfolder( $folder_id, $app_id );
-				$this->last_folder_id = $sub;
+				$sub = $this->ensure_subfolder( $folder_id, $app_id );
+				// The application folder URL reaches sheets; never point it at a private bio folder.
+				if ( ! $private ) {
+					$this->last_folder_id = $sub;
+				}
 				$this->file_store->drive_parent( $sub );
 				$last_id = $use_bytes
 					? (string) $this->file_store->store_drive_bytes( $safe_name, (string) $buffer, $mime_type )
@@ -215,6 +233,10 @@ if ( ! class_exists( 'Portal_Google_Store' ) ) {
 			$drive   = isset( $mapping['drive'] ) && is_array( $mapping['drive'] )
 				? $mapping['drive']
 				: array();
+			// Blind with bios: only the submissions card may back the `files` column URL.
+			if ( $this->private_bio ) {
+				$drive = array_slice( $drive, 0, 1 );
+			}
 			foreach ( $drive as $folder ) {
 				if ( ! is_array( $folder ) ) {
 					continue;
