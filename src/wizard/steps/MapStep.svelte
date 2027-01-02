@@ -1,6 +1,7 @@
 <script>
 import CheckField from "../../ui/CheckField.svelte";
 import Field from "../../ui/Field.svelte";
+import FolderCard from "../../ui/FolderCard.svelte";
 import {
   acceptFolderInput,
   acceptSpreadsheetInput,
@@ -198,7 +199,6 @@ function sheetKicker(sheet, index) {
 }
 
 const SHEET_OPEN_PREFIX = "https://docs.google.com/spreadsheets/d/";
-const FOLDER_OPEN_PREFIX = "https://drive.google.com/drive/folders/";
 </script>
 
 <p class="dg-wizard-eyebrow">{definition?.title || "Portal"}</p>
@@ -260,58 +260,33 @@ const FOLDER_OPEN_PREFIX = "https://drive.google.com/drive/folders/";
   </button>
   {#if destDrive}
     {@const folderId = parseFolderId(destDrive.folderId)}
-    <div class="dg-dest-card cardish">
-      <p class="dg-dest-card-kicker">Drive folder</p>
+    <FolderCard
+      kicker="Drive folder"
+      id="dg-dest-drive-id"
+      label="Folder"
+      value={destDrive.folderId}
+      {folderId}
+      problem={folderId ? "" : "Not set — paste a folder URL"}
+      oninput={(e) => updateDrive({ folderId: acceptFolderInput(e.currentTarget.value) })}
+    >
       <Field
         id="dg-dest-drive-name"
         label="Name"
         value={destDrive.name}
         oninput={(e) => updateDrive({ name: e.currentTarget.value })}
       />
-      <Field
-        id="dg-dest-drive-id"
-        label="Folder"
-        placeholder="Paste a Drive folder URL or id"
-        value={destDrive.folderId}
-        oninput={(e) => updateDrive({ folderId: acceptFolderInput(e.currentTarget.value) })}
-      />
-      {#if folderId}
-        <p class="dg-dest-status dg-dest-status--set">
-          <a
-            href={`${FOLDER_OPEN_PREFIX}${folderId}`}
-            target="_blank"
-            rel="noopener"
-          >Open folder</a>
-        </p>
-      {:else}
-        <p class="dg-dest-status">Not set — paste a folder URL</p>
-      {/if}
-    </div>
+    </FolderCard>
   {/if}
   {#if hasPrivate}
-    <div class="dg-dest-card cardish">
-      <p class="dg-dest-card-kicker">
-        Private Drive folder (bios; do not share with panelists)
-      </p>
-      <Field
-        id="dg-dest-records-id"
-        label={PRIVATE_DRIVE_NAME}
-        placeholder="Paste a Drive folder URL or id"
-        value={recordsDrive.folderId}
-        oninput={(e) => updateRecordsFolder(acceptFolderInput(e.currentTarget.value))}
-      />
-      {#if folderProblem}
-        <p class="dg-dest-status" role="status">{folderProblem}</p>
-      {:else}
-        <p class="dg-dest-status dg-dest-status--set">
-          <a
-            href={`${FOLDER_OPEN_PREFIX}${parseFolderId(recordsDrive.folderId)}`}
-            target="_blank"
-            rel="noopener"
-          >Open folder</a>
-        </p>
-      {/if}
-    </div>
+    <FolderCard
+      kicker="Private Drive folder (bios; do not share with panelists)"
+      id="dg-dest-records-id"
+      label={PRIVATE_DRIVE_NAME}
+      value={recordsDrive.folderId}
+      folderId={parseFolderId(recordsDrive.folderId)}
+      problem={folderProblem}
+      oninput={(e) => updateRecordsFolder(acceptFolderInput(e.currentTarget.value))}
+    />
   {/if}
 </div>
 <div class="dg-map-toolbar">
