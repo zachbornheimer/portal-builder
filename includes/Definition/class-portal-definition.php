@@ -5,6 +5,9 @@
  * @package DragonGate
  */
 
+if ( ! class_exists( 'Portal_Submission_Destinations' ) ) {
+	require_once dirname( __DIR__ ) . '/Submission/class-portal-submission-destinations.php';
+}
 if ( ! class_exists( 'Portal_Definition' ) ) {
 
 	/**
@@ -92,7 +95,7 @@ if ( ! class_exists( 'Portal_Definition' ) ) {
 				? self::normalize_drive( $mapping['drive'] )
 				: array();
 
-			return array(
+			$definition = array(
 				'version' => isset( $data['version'] ) ? (int) $data['version'] : 1,
 				'title'   => isset( $data['title'] ) ? (string) $data['title'] : '',
 				'fields'  => $validated_fields,
@@ -135,6 +138,7 @@ if ( ! class_exists( 'Portal_Definition' ) ) {
 				),
 				'access'  => self::normalize_access( $access ),
 			);
+			return Portal_Submission_Destinations::keep_bios_from_panel( $definition );
 		}
 
 		/**

@@ -9,6 +9,7 @@ import {
   defaultFieldDest,
   flattenMappableFields,
   genericStarterTemplate,
+  keepBiosPrivate,
   normalizeLoaded,
   toggleSheetDest,
 } from "../../src/wizard/definitionModel.js";
@@ -301,4 +302,173 @@ test("missing optional applicant values produce empty mapped cells without chang
     ]),
     { Affiliation: "", "Postal code": "0" },
   );
+});
+
+test("a blind portal defaults the bio away from the panel folder and sheet", () => {
+  const bio = { id: "bio", type: "bio_file", label: "Bio" };
+  assert.equal(defaultFieldDest(bio, undefined, true), "drive:Applicant Records|sheet:Housekeeping:Bio Link");
+  assert.equal(defaultFieldDest(bio, undefined), "drive:Submissions|sheet:Housekeeping:Bio Link");
+});
+
+function blindBio(
+  t,
+  mode,
+  { anonymize = true, bioDest, records = "folder-records", testMode = false, panelName = "Submissions" } = {},
+) {
+  const definition = {
+    fields: [
+      { id: "score", type: "score_file", label: "Score" },
+      { id: "bio", type: "bio_file", label: "Bio" },
+    ],
+    options: { anonymize },
+    publish: { testMode },
+    mapping: {
+      sheets: [
+        { id: "h", name: "Housekeeping", role: "housekeeping", spreadsheetId: "sheet-house" },
+        { id: "a", name: "Adjudicator", role: "adjudicator", spreadsheetId: "sheet-adj" },
+      ],
+      drive: [
+        { id: "d", name: panelName, folderId: "folder-panel" },
+        { id: "drive-records", name: "Applicant Records", folderId: records },
+      ],
+      fieldDest: {
+        score: "drive:Submissions|sheet:Adjudicator:Score Link",
+        bio: bioDest
+          ?? "drive:Submissions|drive:Applicant Records|sheet:Housekeeping:Bio Link|sheet:Adjudicator:Bio Link",
+        files: "sheet:Adjudicator:Files",
+      },
+    },
+  };
+  return php("php-blind-bio.php", [fixture(t)("definition", definition), mode]);
+}
+
+const bioParents = (out) => out.drive.filter(([, name]) => name === "bio.pdf").map(([parent]) => parent);
+
+test("blind submit strips an old bio mapping from panel folder and adjudicator sheet", (t) => {
+  const out = blindBio(t, "submit");
+  assert.equal(out.error, null);
+  assert.deepEqual(bioParents(out), ["folder-records/app-1"]);
+  const adjudicator = JSON.stringify(out.rows.filter(([id]) => id === "sheet-adj"));
+  assert.ok(!adjudicator.includes("file-2"), adjudicator);
+  assert.ok(!adjudicator.includes("folder-records"), adjudicator);
+});
+
+test("blind retry strips the panel folder and refuses when no safe folder is set", (t) => {
+  assert.deepEqual(bioParents(blindBio(t, "retry")), ["folder-records/app-1"]);
+  for (const records of ["", "folder-panel"]) {
+    const out = blindBio(t, "retry", { records });
+    assert.deepEqual(out.drive, []);
+    assert.match(out.error, /bio/i);
+  }
+});
+
+test("blind definitions are saved without panel bio destinations", (t) => {
+  assert.equal(blindBio(t, "save").bio, "drive:Applicant Records|sheet:Housekeeping:Bio Link");
+});
+
+test("test mode keeps a safe blind bio writable", (t) => {
+  const out = blindBio(t, "submit", { testMode: true });
+  assert.equal(out.error, null);
+  assert.equal(bioParents(out).length, 1);
+});
+
+test("a non-blind portal keeps its bio mapping", (t) => {
+  const out = blindBio(t, "submit", { anonymize: false, bioDest: "drive:Submissions|sheet:Adjudicator:Bio Link" });
+  assert.deepEqual(bioParents(out), ["folder-panel/app-1"]);
+  assert.match(JSON.stringify(out.rows), /file-2/);
+});
+
+test("the panel folder id or name never receives a blind bio on submit or retry", (t) => {
+  for (const options of [{ records: "folder-panel" }, { panelName: "Applicant Records" }]) {
+    const saved = blindBio(t, "save", options).bio;
+    for (const mode of ["submit", "retry"]) {
+      for (const bioDest of [undefined, saved]) {
+        const out = blindBio(t, mode, { ...options, bioDest });
+        assert.deepEqual(bioParents(out), [], `${mode} ${JSON.stringify(options)}`);
+        assert.match(out.error, /bio/i);
+      }
+    }
+  }
+});
+
+const PANEL_ID = "folder-panel-000000000000";
+
+async function renderMap({ panelName = "Submissions", records, bioDest, anonymize = true } = {}) {
+  const definition = normalizeLoaded({
+    fields: [
+      { id: "bio", type: "bio_file", label: "Biography" },
+      { id: "score", type: "score_file", label: "Score" },
+    ],
+    options: { anonymize },
+    mapping: {
+      drive: [
+        { id: "d", name: panelName, folderId: PANEL_ID },
+        ...(records === undefined ? [] : [{ id: "r", name: "Applicant Records", folderId: records }]),
+      ],
+      fieldDest: {
+        bio: bioDest ?? "drive:Applicant Records|sheet:Housekeeping:Bio Link",
+        score: `drive:${panelName}|sheet:Housekeeping:Score Link`,
+      },
+    },
+  });
+  const { createServer } = await import("vite");
+  const server = await createServer({ server: { middlewareMode: true }, appType: "custom" });
+  try {
+    const { default: MapStep } = await server.ssrLoadModule("/src/wizard/steps/MapStep.svelte");
+    const { render } = await server.ssrLoadModule("svelte/server");
+    const { body } = render(MapStep, { props: { definition, onChange() {}, onContinue() {}, onBack() {} } });
+    const bioRow = body.split("data-mapped=").find((part) => part.includes("Biography"));
+    return {
+      body,
+      bioMapped: bioRow.startsWith("\"true\""),
+      checked: (id) => /\bchecked(?:[\s=>/])/.test(body.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`))?.[0] ?? ""),
+    };
+  } finally {
+    await server.close();
+  }
+}
+
+test("Map warns when the private folder is the panel folder", async () => {
+  const map = await renderMap({ records: PANEL_ID });
+  assert.match(map.body, /panelist files go to/);
+  assert.equal(map.bioMapped, false);
+});
+
+test("Map warns when the submissions card takes the private name", async () => {
+  const map = await renderMap({ panelName: "Applicant Records" });
+  assert.match(map.body, /Rename the submissions folder/);
+  assert.equal(map.bioMapped, false);
+  assert.doesNotMatch(map.body.match(/<input[^>]*id="dg-dest-records-id"[^>]*>/)[0], new RegExp(PANEL_ID));
+});
+
+test("Map does not count a bio as mapped while the private folder is unset", async () => {
+  const map = await renderMap();
+  assert.match(map.body, /Bio uploads are refused until/);
+  assert.equal(map.bioMapped, false);
+  assert.equal((await renderMap({ records: "folder-records-0000000000" })).bioMapped, true);
+});
+
+test("Map shows where a saved panel bio mapping will really go", async () => {
+  const map = await renderMap({
+    records: "folder-records-0000000000",
+    bioDest: "drive:Submissions|sheet:Housekeeping:Bio Link|sheet:Adjudicator:Bio Link",
+  });
+  assert.equal(map.checked("dg-map-bio-drive"), true);
+});
+
+test("what the wizard saves for a blind portal drops panel bio destinations", () => {
+  const definition = {
+    fields: [{ id: "bio", type: "bio_file", label: "Biography" }],
+    options: {},
+    mapping: { fieldDest: { bio: "drive:Submissions|sheet:Housekeeping:Bio Link|sheet:Adjudicator:Bio Link" } },
+  };
+  assert.equal(
+    keepBiosPrivate(definition, { anonymize: true }).mapping.fieldDest.bio,
+    "drive:Applicant Records|sheet:Housekeeping:Bio Link",
+  );
+  assert.equal(keepBiosPrivate(definition, { anonymize: false }), definition);
+});
+test("Map summary names the private folder for blind bios only", async () => {
+  assert.match((await renderMap()).body, /Bios: <strong>Applicant Records/);
+  assert.doesNotMatch((await renderMap({ anonymize: false })).body, /Bios:/);
 });

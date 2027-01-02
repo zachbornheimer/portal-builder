@@ -1,172 +1,207 @@
 <script>
-import Field from '../../ui/Field.svelte';
-	import CheckField from '../../ui/CheckField.svelte';
-	import {
-		acceptFolderInput,
-		acceptSpreadsheetInput,
-		addSheet,
-		addSheetsForBranchOptions,
-		defaultFieldDest,
-		ensureMapping,
-		flattenMappableFields,
-		isFileField,
-		mappingSummaryNames,
-		parseDestParts,
-		parseFolderId,
-		parseSpreadsheetId,
-		pillForType,
-		renameSheetInDests,
-		removeSheet,
-		toggleDriveDest,
-		toggleSheetDest,
-	} from '../definitionModel.js';
+import CheckField from "../../ui/CheckField.svelte";
+import Field from "../../ui/Field.svelte";
+import FolderCard from "../../ui/FolderCard.svelte";
+import {
+  acceptFolderInput,
+  acceptSpreadsheetInput,
+  addSheet,
+  addSheetsForBranchOptions,
+  defaultFieldDest,
+  ensureMapping,
+  flattenMappableFields,
+  isFileField,
+  keepBiosPrivate,
+  mappingSummaryNames,
+  parseDestParts,
+  parseFolderId,
+  parseSpreadsheetId,
+  pillForType,
+  PRIVATE_DRIVE_NAME,
+  privateDrive,
+  privateFolderProblem,
+  removeSheet,
+  renameSheetInDests,
+  toggleDriveDest,
+  toggleSheetDest,
+} from "../definitionModel.js";
 
-	/**
-	 * @typedef {Object} Props
-	 * @property {object} definition
-	 * @property {(d: object) => void} onChange
-	 * @property {() => void} onContinue
-	 * @property {() => void} onBack
-	 */
+/**
+ * @typedef {Object} Props
+ * @property {object} definition
+ * @property {(d: object) => void} onChange
+ * @property {() => void} onContinue
+ * @property {() => void} onBack
+ */
 
-	/** @type {Props} */
-	let { definition, onChange, onContinue, onBack } = $props();
+/** @type {Props} */
+let { definition, siteDefaults = {}, onChange, onContinue, onBack } = $props();
 
-	const fields = $derived(flattenMappableFields(definition?.fields || []));
-	const mapping = $derived(ensureMapping(definition?.mapping));
-	const destSheets = $derived(mapping.sheets);
-	const destDrive = $derived(mapping.drive[0]);
-	const summary = $derived(mappingSummaryNames(mapping));
+const fields = $derived(flattenMappableFields(definition?.fields || []));
+const mapping = $derived(ensureMapping(definition?.mapping));
+const destSheets = $derived(mapping.sheets);
+const destDrive = $derived(mapping.drive[0]);
+const summary = $derived(mappingSummaryNames(mapping));
+const blind = $derived(
+  Boolean(definition?.options?.anonymize ?? siteDefaults.anonymize),
+);
+const recordsDrive = $derived(
+  privateDrive(mapping) || {
+    id: "drive-records",
+    name: PRIVATE_DRIVE_NAME,
+    folderId: "",
+  },
+);
+const isPrivate = (f) => blind && f.type === "bio_file";
+const driveFor = (f) => (isPrivate(f) ? recordsDrive : destDrive);
 
-	const destMap = $derived(
-		mapping.fieldDest && typeof mapping.fieldDest === 'object' ? mapping.fieldDest : {}
-	);
+/** @param {string} folderId */
+function updateRecordsFolder(folderId) {
+  const next = ensureMapping(definition.mapping);
+  const rest = next.drive.filter((d, i) =>
+    i === 0 || d.name !== PRIVATE_DRIVE_NAME
+  );
+  writeMapping({ ...next, drive: [...rest, { ...recordsDrive, folderId }] });
+}
 
-	/**
-	 * @param {object} next
-	 */
-	function writeMapping(next) {
-		onChange({ ...definition, mapping: next });
-	}
+const destMap = $derived(
+  keepBiosPrivate({ ...definition, mapping }, siteDefaults).mapping.fieldDest,
+);
+const folderProblem = $derived(privateFolderProblem(mapping, fields));
+const hasPrivate = $derived(fields.some(isPrivate));
 
-	/**
-	 * @param {number} index
-	 * @param {object} patch
-	 */
-	function updateSheet(index, patch) {
-		const next = ensureMapping(definition.mapping);
-		const prev = next.sheets[index];
-		const sheets = next.sheets.map((sheet, i) =>
-			i === index ? { ...sheet, ...patch } : sheet
-		);
-		const fieldDest =
-			patch.name && prev?.name && patch.name !== prev.name
-				? renameSheetInDests(destMap, prev.name, patch.name)
-				: destMap;
-		writeMapping({ ...next, sheets, fieldDest });
-	}
+/**
+ * @param {object} next
+ */
+function writeMapping(next) {
+  onChange({ ...definition, mapping: next });
+}
 
-	/**
-	 * @param {object} patch
-	 */
-	function updateDrive(patch) {
-		const next = ensureMapping(definition.mapping);
-		const drive = next.drive.map((folder, i) =>
-			i === 0 ? { ...folder, ...patch } : folder
-		);
-		writeMapping({ ...next, drive });
-	}
+/**
+ * @param {number} index
+ * @param {object} patch
+ */
+function updateSheet(index, patch) {
+  const next = ensureMapping(definition.mapping);
+  const prev = next.sheets[index];
+  const sheets = next.sheets.map((sheet, i) =>
+    i === index ? { ...sheet, ...patch } : sheet
+  );
+  const fieldDest = patch.name && prev?.name && patch.name !== prev.name
+    ? renameSheetInDests(destMap, prev.name, patch.name)
+    : destMap;
+  writeMapping({ ...next, sheets, fieldDest });
+}
 
-	/**
-	 * @param {import('../definitionModel.js').Field} f
-	 */
-	function currentDest(f) {
-		return destMap[f.id] || '';
-	}
+/**
+ * @param {object} patch
+ */
+function updateDrive(patch) {
+  const next = ensureMapping(definition.mapping);
+  const drive = next.drive.map((folder, i) =>
+    i === 0 ? { ...folder, ...patch } : folder
+  );
+  writeMapping({ ...next, drive });
+}
 
-	/**
-	 * @param {string} fieldId
-	 * @param {string} value
-	 */
-	function setDest(fieldId, value) {
-		writeMapping({
-			...ensureMapping(definition.mapping),
-			fieldDest: { ...destMap, [fieldId]: value },
-		});
-	}
+/**
+ * @param {import('../definitionModel.js').Field} f
+ */
+function currentDest(f) {
+  return destMap[f.id] || "";
+}
 
-	function autoMapAll() {
-		const fieldDest = { ...destMap };
-		const next = ensureMapping(definition.mapping);
-		for (const f of fields) {
-			if (!fieldDest[f.id]) {
-				fieldDest[f.id] = defaultFieldDest(f, next);
-			}
-		}
-		writeMapping({ ...next, fieldDest });
-	}
+/**
+ * @param {string} fieldId
+ * @param {string} value
+ */
+function setDest(fieldId, value) {
+  writeMapping({
+    ...ensureMapping(definition.mapping),
+    fieldDest: { ...destMap, [fieldId]: value },
+  });
+}
 
-	function onAddSheet() {
-		writeMapping(addSheet(definition.mapping, 'Extra sheet'));
-	}
+function autoMapAll() {
+  const fieldDest = { ...destMap };
+  const next = ensureMapping(definition.mapping);
+  for (const f of fields) {
+    if (!fieldDest[f.id]) {
+      fieldDest[f.id] = defaultFieldDest(f, next, blind);
+    }
+  }
+  writeMapping({ ...next, fieldDest });
+}
 
-	/**
-	 * @param {string} sheetId
-	 */
-	function onRemoveSheet(sheetId) {
-		writeMapping(removeSheet(definition.mapping, sheetId));
-	}
+function onAddSheet() {
+  writeMapping(addSheet(definition.mapping, "Extra sheet"));
+}
 
-	/**
-	 * @param {import('../definitionModel.js').Field} field
-	 */
-	function onAddSheetsForBranch(field) {
-		writeMapping(addSheetsForBranchOptions(definition.mapping, field));
-	}
+/**
+ * @param {string} sheetId
+ */
+function onRemoveSheet(sheetId) {
+  writeMapping(removeSheet(definition.mapping, sheetId));
+}
 
-	/**
-	 * @param {import('../definitionModel.js').Field} field
-	 * @param {string} sheetName
-	 */
-	function onToggleSheet(field, sheetName) {
-		const column = field.label || field.id;
-		setDest(field.id, toggleSheetDest(currentDest(field), sheetName, column));
-	}
+/**
+ * @param {import('../definitionModel.js').Field} field
+ */
+function onAddSheetsForBranch(field) {
+  writeMapping(addSheetsForBranchOptions(definition.mapping, field));
+}
 
-	/**
-	 * @param {import('../definitionModel.js').Field} field
-	 * @param {string} folderName
-	 */
-	function onToggleDrive(field, folderName) {
-		setDest(field.id, toggleDriveDest(currentDest(field), folderName));
-	}
+/**
+ * @param {import('../definitionModel.js').Field} field
+ * @param {string} sheetName
+ */
+function onToggleSheet(field, sheetName) {
+  const column = field.label || field.id;
+  setDest(field.id, toggleSheetDest(currentDest(field), sheetName, column));
+}
 
-	/**
-	 * @param {object} sheet
-	 */
-	function canRemoveSheet(sheet) {
-		return sheet.role !== 'housekeeping' && sheet.role !== 'adjudicator';
-	}
+/**
+ * @param {import('../definitionModel.js').Field} field
+ * @param {string} folderName
+ */
+function onToggleDrive(field, folderName) {
+  setDest(field.id, toggleDriveDest(currentDest(field), folderName));
+}
 
-	const unmapped = $derived(fields.filter((f) => !currentDest(f)));
+/**
+ * @param {object} sheet
+ */
+function canRemoveSheet(sheet) {
+  return sheet.role !== "housekeeping" && sheet.role !== "adjudicator";
+}
 
-	/**
-	 * @param {object} sheet
-	 * @param {number} index
-	 */
-	function sheetKicker(sheet, index) {
-		if (sheet.role === 'housekeeping') return 'Housekeeping sheet';
-		if (sheet.role === 'adjudicator') return 'Adjudicator sheet';
-		if (index === 0) return 'Housekeeping sheet';
-		if (index === 1 && destSheets[0]?.role === 'housekeeping') return 'Adjudicator sheet';
-		return 'Extra sheet';
-	}
+/** A blind bio headed for Drive is not mapped until its private folder works. */
+function isMapped(f) {
+  const dest = currentDest(f);
+  return Boolean(dest)
+    && !(isPrivate(f) && folderProblem && parseDestParts(dest).drive);
+}
 
-	const SHEET_OPEN_PREFIX = 'https://docs.google.com/spreadsheets/d/';
-	const FOLDER_OPEN_PREFIX = 'https://drive.google.com/drive/folders/';
+const unmapped = $derived(fields.filter((f) => !isMapped(f)));
+
+/**
+ * @param {object} sheet
+ * @param {number} index
+ */
+function sheetKicker(sheet, index) {
+  if (sheet.role === "housekeeping") return "Housekeeping sheet";
+  if (sheet.role === "adjudicator") return "Adjudicator sheet";
+  if (index === 0) return "Housekeeping sheet";
+  if (index === 1 && destSheets[0]?.role === "housekeeping") {
+    return "Adjudicator sheet";
+  }
+  return "Extra sheet";
+}
+
+const SHEET_OPEN_PREFIX = "https://docs.google.com/spreadsheets/d/";
 </script>
 
-<p class="dg-wizard-eyebrow">{definition?.title || 'Portal'}</p>
+<p class="dg-wizard-eyebrow">{definition?.title || "Portal"}</p>
 <h2 id="dg-wizard-step-title" class="dg-wizard-title">
   Where does each field go?
 </h2>
@@ -193,8 +228,8 @@ import Field from '../../ui/Field.svelte';
         value={sheet.spreadsheetId}
         oninput={(e) =>
         updateSheet(i, {
-        	spreadsheetId: acceptSpreadsheetInput(e.currentTarget.value),
-        	role: sheet.role || (i === 0 ? 'housekeeping' : 'adjudicator'),
+          spreadsheetId: acceptSpreadsheetInput(e.currentTarget.value),
+          role: sheet.role || (i === 0 ? "housekeeping" : "adjudicator"),
         })}
       />
       {#if sheetId}
@@ -225,37 +260,35 @@ import Field from '../../ui/Field.svelte';
   </button>
   {#if destDrive}
     {@const folderId = parseFolderId(destDrive.folderId)}
-    <div class="dg-dest-card cardish">
-      <p class="dg-dest-card-kicker">Drive folder</p>
+    <FolderCard
+      kicker="Drive folder"
+      id="dg-dest-drive-id"
+      label="Folder"
+      value={destDrive.folderId}
+      {folderId}
+      problem={folderId ? "" : "Not set — paste a folder URL"}
+      oninput={(e) => updateDrive({ folderId: acceptFolderInput(e.currentTarget.value) })}
+    >
       <Field
         id="dg-dest-drive-name"
         label="Name"
         value={destDrive.name}
         oninput={(e) => updateDrive({ name: e.currentTarget.value })}
       />
-      <Field
-        id="dg-dest-drive-id"
-        label="Folder"
-        placeholder="Paste a Drive folder URL or id"
-        value={destDrive.folderId}
-        oninput={(e) =>
-        updateDrive({ folderId: acceptFolderInput(e.currentTarget.value) })}
-      />
-      {#if folderId}
-        <p class="dg-dest-status dg-dest-status--set">
-          <a
-            href={`${FOLDER_OPEN_PREFIX}${folderId}`}
-            target="_blank"
-            rel="noopener"
-          >Open folder</a>
-        </p>
-      {:else}
-        <p class="dg-dest-status">Not set — paste a folder URL</p>
-      {/if}
-    </div>
+    </FolderCard>
+  {/if}
+  {#if hasPrivate}
+    <FolderCard
+      kicker="Private Drive folder (bios; do not share with panelists)"
+      id="dg-dest-records-id"
+      label={PRIVATE_DRIVE_NAME}
+      value={recordsDrive.folderId}
+      folderId={parseFolderId(recordsDrive.folderId)}
+      problem={folderProblem}
+      oninput={(e) => updateRecordsFolder(acceptFolderInput(e.currentTarget.value))}
+    />
   {/if}
 </div>
-
 <div class="dg-map-toolbar">
   <button
     type="button"
@@ -266,8 +299,9 @@ import Field from '../../ui/Field.svelte';
   </button>
   <span class="dg-field-help">
     Sheet: <strong>{summary.sheets}</strong> · Drive: <strong>{
-      summary.drive
+      hasPrivate ? destDrive.name : summary.drive
     }</strong>
+    {#if hasPrivate}· Bios: <strong>{PRIVATE_DRIVE_NAME}</strong>{/if}
   </span>
 </div>
 
@@ -281,11 +315,11 @@ import Field from '../../ui/Field.svelte';
       <span>Destination</span>
     </div>
     {#each fields as f (f.id)}
-      {@const mapped = Boolean(currentDest(f))}
+      {@const mapped = isMapped(f)}
       <div
         class="dg-map-row"
         class:dg-map-row--warn={!mapped}
-        data-mapped={mapped ? 'true' : 'false'}
+        data-mapped={mapped ? "true" : "false"}
       >
         <div class="dg-map-field">
           {f.label}
@@ -293,25 +327,27 @@ import Field from '../../ui/Field.svelte';
         </div>
         <div class="dg-map-arrow" aria-hidden="true">→</div>
         <div class="dg-map-dests">
-          {#each destSheets as sheet (sheet.id)}
+          {#each isPrivate(f)
+            ? destSheets.filter((s, i) => sheetKicker(s, i) === "Housekeeping sheet")
+            : destSheets as sheet (sheet.id)}
             <CheckField
               id={`dg-map-${f.id}-sheet-${sheet.id}`}
               label={sheet.name}
               checked={parseDestParts(currentDest(f)).sheets.some(
-              	(s) => s.name === sheet.name,
+                (s) => s.name === sheet.name,
               )}
               onchange={() => onToggleSheet(f, sheet.name)}
             />
           {/each}
-          {#if isFileField(f) && destDrive}
+          {#if isFileField(f) && driveFor(f)}
             <CheckField
               id={`dg-map-${f.id}-drive`}
-              label={`${destDrive.name} (Drive)`}
-              checked={parseDestParts(currentDest(f)).drive === destDrive.name}
-              onchange={() => onToggleDrive(f, destDrive.name)}
+              label={`${driveFor(f).name} (Drive)`}
+              checked={parseDestParts(currentDest(f)).drive === driveFor(f).name}
+              onchange={() => onToggleDrive(f, driveFor(f).name)}
             />
           {/if}
-          {#if f.type === 'branch' && (f.options || []).length > 0}
+          {#if f.type === "branch" && (f.options || []).length > 0}
             <button
               type="button"
               class="dg-btn dg-btn-ghost dg-btn-sm"
@@ -328,7 +364,7 @@ import Field from '../../ui/Field.svelte';
 
 {#if unmapped.length > 0}
   <p class="dg-wizard-alert" role="status">
-    ⚠ {unmapped.length} field{unmapped.length === 1 ? '' : 's'} unmapped —
+    ⚠ {unmapped.length} field{unmapped.length === 1 ? "" : "s"} unmapped —
     map them or auto-map before publish.
   </p>
 {/if}
