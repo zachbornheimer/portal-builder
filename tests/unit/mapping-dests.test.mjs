@@ -308,3 +308,67 @@ test("a blind portal defaults the bio away from the panel folder and sheet", () 
   assert.equal(defaultFieldDest(bio, undefined, true), "drive:Applicant Records|sheet:Housekeeping:Bio Link");
   assert.equal(defaultFieldDest(bio, undefined), "drive:Submissions|sheet:Housekeeping:Bio Link");
 });
+
+function blindBio(t, mode, { anonymize = true, bioDest, records = "folder-records", testMode = false } = {}) {
+  const definition = {
+    fields: [
+      { id: "score", type: "score_file", label: "Score" },
+      { id: "bio", type: "bio_file", label: "Bio" },
+    ],
+    options: { anonymize },
+    publish: { testMode },
+    mapping: {
+      sheets: [
+        { id: "h", name: "Housekeeping", role: "housekeeping", spreadsheetId: "sheet-house" },
+        { id: "a", name: "Adjudicator", role: "adjudicator", spreadsheetId: "sheet-adj" },
+      ],
+      drive: [
+        { id: "d", name: "Submissions", folderId: "folder-panel" },
+        { id: "drive-records", name: "Applicant Records", folderId: records },
+      ],
+      fieldDest: {
+        score: "drive:Submissions|sheet:Adjudicator:Score Link",
+        bio: bioDest
+          ?? "drive:Submissions|drive:Applicant Records|sheet:Housekeeping:Bio Link|sheet:Adjudicator:Bio Link",
+        files: "sheet:Adjudicator:Files",
+      },
+    },
+  };
+  return php("php-blind-bio.php", [fixture(t)("definition", definition), mode]);
+}
+
+const bioParents = (out) => out.drive.filter(([, name]) => name === "bio.pdf").map(([parent]) => parent);
+
+test("blind submit strips an old bio mapping from panel folder and adjudicator sheet", (t) => {
+  const out = blindBio(t, "submit");
+  assert.equal(out.error, null);
+  assert.deepEqual(bioParents(out), ["folder-records/app-1"]);
+  const adjudicator = JSON.stringify(out.rows.filter(([id]) => id === "sheet-adj"));
+  assert.ok(!adjudicator.includes("file-2"), adjudicator);
+  assert.ok(!adjudicator.includes("folder-records"), adjudicator);
+});
+
+test("blind retry strips the panel folder and refuses when no safe folder is set", (t) => {
+  assert.deepEqual(bioParents(blindBio(t, "retry")), ["folder-records/app-1"]);
+  for (const records of ["", "folder-panel"]) {
+    const out = blindBio(t, "retry", { records });
+    assert.deepEqual(out.drive, []);
+    assert.match(out.error, /bio/i);
+  }
+});
+
+test("blind definitions are saved without panel bio destinations", (t) => {
+  assert.equal(blindBio(t, "save").bio, "drive:Applicant Records|sheet:Housekeeping:Bio Link");
+});
+
+test("test mode keeps a safe blind bio writable", (t) => {
+  const out = blindBio(t, "submit", { testMode: true });
+  assert.equal(out.error, null);
+  assert.equal(bioParents(out).length, 1);
+});
+
+test("a non-blind portal keeps its bio mapping", (t) => {
+  const out = blindBio(t, "submit", { anonymize: false, bioDest: "drive:Submissions|sheet:Adjudicator:Bio Link" });
+  assert.deepEqual(bioParents(out), ["folder-panel/app-1"]);
+  assert.match(JSON.stringify(out.rows), /file-2/);
+});
